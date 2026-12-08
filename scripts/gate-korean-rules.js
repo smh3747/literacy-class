@@ -239,6 +239,11 @@ const MERGE = [
   { name: '반말 다수 글 노력합시다→노력해요(step696: 원문이 존댓말 청유라 문체역행 아님, 통과)', corr: { original: '노력합시다.', correction: '노력해요.' }, essay: '나는 축구가 좋다. 매일 공을 찬다. 친구들과 뛰면 신난다. 우리 모두 노력합시다.', expect: 'kept' }, // step696 (종전: plain 4·formal 0에서 반말→존댓말로 판정되어 폐기)
   { name: '반말 다수 글 사람들이 됩시다→사람들이 됩니다(step696: 문체역행 아님, 통과)', corr: { original: '사람들이 됩시다.', correction: '사람들이 됩니다.' }, essay: '나는 축구가 좋다. 매일 공을 찬다. 친구들과 뛰면 신난다. 서로 돕는 사람들이 됩시다.', expect: 'kept' }, // step696
   { name: '반말 다수 글 하시다→하세요(step696: 받침 없는 -시다는 종전대로 반말 → 문체역행 폐기)', corr: { original: '하시다.', correction: '하세요.' }, essay: '나는 축구가 좋다. 매일 공을 찬다. 친구들과 뛰면 신난다. 선생님도 축구를 하시다.', expect: 'dropped' }, // step696
+  // step697: 문체역행 판정을 문장 조각 단위로. original이 다음 문장 첫 단어까지 물면 끝글자 판정이 '가장'·'그러니'로 떨어져 빠져나가던 구멍(11/2 실사례).
+  { name: '반말 다수 글 "싶다. 가장"→"싶어요. 가장"(step697: 문장 경계 걸침 → 문체역행 폐기)', corr: { original: '싶다. 가장', correction: '싶어요. 가장' }, essay: '나는 과학자가 되고 싶다. 가장 좋아하는 과목은 과학이다. 매일 책을 읽는다. 실험도 자주 한다.', expect: 'dropped', dropReason: '문체역행' }, // step697 (종전: 끝이 '가장'이라 통과)
+  { name: '반말 다수 글 "생각한다. 그러니"→"생각해요. 그러니"(step697: 문체역행 폐기)', corr: { original: '생각한다. 그러니', correction: '생각해요. 그러니' }, essay: '환경은 소중하다. 나는 우리가 지켜야 한다고 생각한다. 그러니 쓰레기를 줄여야 한다. 물도 아껴 쓴다.', expect: 'dropped', dropReason: '문체역행' }, // step697
+  { name: '반말 다수 글 "좋다. 하지만"→"좋다. 그러나"(step697: 끝맺음 변화 없음 → 통과)', corr: { original: '좋다. 하지만', correction: '좋다. 그러나' }, essay: '나는 여름이 좋다. 하지만 너무 더운 날은 힘들다. 그래서 수영장에 간다. 물놀이는 재미있다.', expect: 'kept' }, // step697
+  { name: '존댓말 다수 글 "싶다. 가장"→"싶어요. 가장"(step697: 필터 꺼짐 → 종전대로 통과)', corr: { original: '싶다. 가장', correction: '싶어요. 가장' }, essay: '저는 과학을 좋아해요. 매일 책을 읽어요. 실험도 자주 해요. 저는 과학자가 되고 싶다. 가장 좋아하는 과목은 과학이에요.', expect: 'kept' }, // step697
 ]
 
 // step560: countSentenceStyles(essay) 직접 테스트 — 문체역행 필터의 발동 조건 판정 헬퍼.
@@ -327,7 +332,7 @@ const INTEGRITY = [
       pass = !kept && !drp
       detail = pass ? '조용히 제거됨' : (kept ? 'corrections에 남음(제거 안 됨)' : `dropped에 기록됨(${drp.drop_reason})`)
     } else { // dropped
-      pass = !kept && !!drp
+      pass = !kept && !!drp && (c.dropReason == null || drp.drop_reason === c.dropReason) // step697: dropReason이 있으면 폐기 사유도 대조
       detail = drp ? `dropped(${drp.drop_reason})` : (kept ? 'corrections에 남음(폐기 안 됨)' : '사라짐(dropped 아님)')
     }
     rec('MERGE', c.name, pass, detail)
