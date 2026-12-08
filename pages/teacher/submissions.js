@@ -977,8 +977,8 @@ export default function TeacherSubmissions() {
                 <Link href={withImpersonation("/teacher")} className="text-gray-600">←</Link>
                 <h1 className="text-xl font-bold">학생 글 보기</h1>
               </div>
-              {/* step693: 우리 반의 점수 대기 글을 기존 재평가 경로로 한 번에 채점(대기 글이 없으면 보이지 않는다) */}
-              <PendingGradeBatch classId={classInfo?.id} graderId={user?.id} disabled={isImpersonating || !hasApiKey || !classInfo?.id} />
+              {/* step693: 우리 반의 점수 대기 글을 한 번에 채점(대기 글이 없으면 보이지 않는다). step696: 서버 경로 /api/grade-pending(평소 방식 채점) */}
+              <PendingGradeBatch classId={classInfo?.id} disabled={isImpersonating || !hasApiKey || !classInfo?.id} />
               <div className="bg-white rounded-2xl p-5 shadow-sm">
                 <h3 className="font-bold mb-3">📚 등록된 주제 ({topics.length}개)</h3>
                 {/* step493: 학급 주제/챌린지 3단 필터 — source_supply_id 유무로 판정 */}
@@ -1213,7 +1213,7 @@ export default function TeacherSubmissions() {
               })()}
 
               {/* step693: 점수 대기 글 한 번에 채점(반 전체 기준). 끝나면 이 주제 화면을 새로 불러온다 */}
-              <PendingGradeBatch classId={classInfo?.id} graderId={user?.id} disabled={isImpersonating || !hasApiKey || !classInfo?.id || bulkRegrading}
+              <PendingGradeBatch classId={classInfo?.id} disabled={isImpersonating || !hasApiKey || !classInfo?.id || bulkRegrading}
                 onDone={() => openTopic(selectedTopic)} />
 
               {/* 🔄 일괄 재평가 진행 상황 */}

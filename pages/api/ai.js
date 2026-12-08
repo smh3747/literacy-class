@@ -39,7 +39,7 @@ export const config = {
 // 서버 측 에러 기록(step155): service_role로 error_logs에 직접 INSERT. 절대 throw하지 않음.
 // step586: upstream — 상류(Gemini) 실패의 status·메시지 앞부분·타임아웃 여부를 context에 동봉.
 //   학생 글 본문·API 키 값은 절대 넣지 않는다(오류 메시지 발췌만, key= 파라미터 마스킹).
-async function logServerError({ accessToken, type, message, upstream }) {
+async function logServerError({ accessToken, type, message, upstream, subject = null }) {
   try {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -62,6 +62,8 @@ async function logServerError({ accessToken, type, message, upstream }) {
         }
       } catch (_) {}
     }
+    // step696: 서버 내부 채점(표식)이면 토큰이 없다. 넘겨받은 학생·학급으로 적는다.
+    if (subject) { role = 'student'; userId = subject.userId || null; classId = subject.classId || null }
     await admin.from('error_logs').insert({
       role, user_id: userId, class_id: classId,
       page: 'api/ai', error_type: 'api_error',
@@ -114,7 +116,7 @@ async function logDroppedCorrections(dropped, { userId, essayText } = {}) {
 //   해당 학생(user_id=요청자 본인)·해당 topic의 최신 채점완료 1건 원시 행을 그대로 반환.
 //   가공·상한·방어는 rewriteGradingPrompt(3인자, spell step442) 쪽에서 처리하므로 여기선 조회만.
 //   없거나 실패하면 null(3인자 전부 미전달 → 기존 프롬프트와 완전 동일 — 채점은 항상 성공).
-async function fetchPrevGrading({ userId, topicId }) {
+async function fetchPrevGrading({ userId, topicId, before = null }) {
   try {
     if (!userId || !topicId) return null
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -123,6 +125,18 @@ async function fetchPrevGrading({ userId, topicId }) {
     const admin = createClient(supabaseUrl, serviceKey, {
       auth: { autoRefreshToken: false, persistSession: false }
     })
+    // step696: 서버 내부 채점(표식)은 대기 글을 나중에 채점하므로, 그 글보다 먼저 낸 글에서만 찾는다(그사이 나중 글이 먼저 채점됐을 수 있다).
+    //   학생이 직접 제출할 때는 before가 없어 아래 종전 조회 그대로다.
+    if (before) {
+      const { data: prevBefore } = await admin.from('submissions')
+        .select('id, total_score, max_score, scores, corrections, feedback_overall, feedback_improve, improve_examples, essay_text, created_at')
+        .eq('user_id', userId).eq('topic_id', topicId)
+        .is('deleted_at', null).not('total_score', 'is', null)
+        .lt('created_at', before)
+        .order('created_at', { ascending: false })
+        .limit(1).maybeSingle()
+      return prevBefore || null
+    }
     const { data: prev } = await admin.from('submissions')
       .select('id, total_score, max_score, scores, corrections, feedback_overall, feedback_improve, improve_examples, essay_text, created_at')  // step458: id — 역전 기록 글 보기용 / step593: 첫 글 조언 2컬럼(계약 배관) / step595: essay_text — 직전 본문·변경 사실 계산용
       .eq('user_id', userId).eq('topic_id', topicId)
@@ -291,6 +305,31 @@ async function resolveApiKey({ accessToken, classId: classIdParam, allowMissingK
   return { apiKey, userId: userData.user.id, classId, role: profile.role }
 }
 
+// step696: 서버 내부 채점(표식)용 — 토큰 없이 넘겨받은 학급의 열쇠를 찾는다(class_secrets 우선 → classes.api_key, resolveApiKey와 같은 순서).
+//   돌려주는 모양은 resolveApiKey와 같다. 부르는 쪽(pages/api/grade-pending.js)이 담임·관리자 권한을 먼저 확인한다.
+async function resolveSubjectKey({ userId, classId }) {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!supabaseUrl || !serviceKey) {
+    return { error: { status: 500, message: '서버 설정 누락 (SERVICE_ROLE_KEY 없음)' } }
+  }
+  const supabaseAdmin = createClient(supabaseUrl, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false }
+  })
+  const { data: secret } = await supabaseAdmin.from('class_secrets')
+    .select('api_key').eq('class_id', classId).maybeSingle()
+  let apiKey = secret?.api_key || null
+  if (!apiKey) {
+    const { data: cls } = await supabaseAdmin.from('classes')
+      .select('api_key').eq('id', classId).maybeSingle()
+    apiKey = cls?.api_key || null
+  }
+  if (!apiKey) {
+    return { error: { status: 400, message: '선생님이 API 키를 등록해야 AI 기능을 쓸 수 있어요.' } }
+  }
+  return { apiKey, userId, classId, role: 'student' }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' })
@@ -299,8 +338,15 @@ export default async function handler(req, res) {
   const { type, accessToken, classId, payload } = req.body || {}
 
   if (!type) return res.status(400).json({ error: '작업 종류가 필요해요' })
+  // step696: 서버 내부 채점 표식 — "어느 학생의 글인지·어느 반 열쇠인지"를 서버 코드가 직접 넘긴다(pages/api/grade-pending.js).
+  //   요청 객체의 속성에서만 읽는다. 요청 본문(req.body)에는 같은 이름이 있어도 보지 않으므로 브라우저 요청으로는 켤 수 없다.
+  //   internalBackfill과 함께, 채점 2종에만, 학생 id와 학급 id가 둘 다 있을 때만 켜진다. 꺼져 있으면 아래는 전부 종전 그대로 지나간다.
+  const internalSubject = (req.internalBackfill === true && req.internalSubject && typeof req.internalSubject === 'object'
+    && (type === 'grading' || type === 'rewriteGrading') && req.internalSubject.userId && req.internalSubject.classId)
+    ? { userId: String(req.internalSubject.userId), classId: String(req.internalSubject.classId), before: req.internalSubject.before || null }
+    : null
   // 구버전 클라이언트(키만 보내고 토큰 없음)는 거부 — 배포 전 열려 있던 탭 대비
-  if (!accessToken) {
+  if (!accessToken && !internalSubject) {
     return res.status(401).json({ error: '앱이 업데이트되었어요. 페이지를 새로고침 해주세요.' })
   }
 
@@ -312,7 +358,9 @@ export default async function handler(req, res) {
   const isAdminOps = ADMIN_OPS_TYPES.includes(type)
 
   // 키 서버 조회 (class_secrets → classes 폴백)
-  const keyResult = await resolveApiKey({ accessToken, classId, allowMissingKey: isAdminOps && !!systemKey })
+  const keyResult = internalSubject
+    ? await resolveSubjectKey(internalSubject)   // step696: 토큰 대신 넘겨받은 학급의 열쇠
+    : await resolveApiKey({ accessToken, classId, allowMissingKey: isAdminOps && !!systemKey })
   if (keyResult.error) {
     return res.status(keyResult.error.status).json({ error: keyResult.error.message })
   }
@@ -410,7 +458,7 @@ export default async function handler(req, res) {
               strictStatus = 'done'
             } else {
               strictStatus = r.kind
-              if (r.kind === 'skipped') logServerError({ accessToken, type: 'strict_inline', message: r.message })  // await 안 함
+              if (r.kind === 'skipped') logServerError({ accessToken, type: 'strict_inline', message: r.message, subject: internalSubject })  // await 안 함
             }
           } else {
             strictStatus = 'pending'
@@ -444,7 +492,7 @@ export default async function handler(req, res) {
       // 🆕 step443: 직전 채점 맥락 이월(3인자) — 반드시 서버가 DB에서 직접 조회.
       //   payload의 prev류 값은 절대 쓰지 않음(학생 브라우저의 채점 재료 조작 경로 차단).
       //   직전 제출 없음/조회 실패 → 3인자 전부 null → 기존 프롬프트와 완전 동일(하위호환).
-      prevGrading = await fetchPrevGrading({ userId, topicId })
+      prevGrading = await fetchPrevGrading({ userId, topicId, before: internalSubject ? internalSubject.before : null })
       // 🆕 step555: 자동 맞춤법 검사(규칙 기반)를 채점 전에 돌려 입력으로 주입 — 검사·채점 자기모순 차단.
       let ruleErrors = null
       try { ruleErrors = findRuleBasedErrors(rewriteEssay) } catch { /* 채점 계속 */ }
@@ -746,7 +794,7 @@ export default async function handler(req, res) {
       // step668: 실패한 요청의 구간 시간(숫자뿐) — 쓰로틀 대기·호출 구간·맞춤법 구간·서버 전체
       timing: { queueMs: (Number(e?.timing?.queueMs) || 0) + strictQueueMs, callMs: Number(e?.timing?.callMs) || 0, strictMs, serverMs: Date.now() - tServer0 },
     }
-    await logServerError({ accessToken, type, message: e?.message || e, upstream })
+    await logServerError({ accessToken, type, message: e?.message || e, upstream, subject: internalSubject })
     if (blocked) {
       return res.status(422).json({ error: e?.message || 'AI 안전 필터가 이 글의 평가를 거절했어요', code: 'AI_SAFETY_BLOCKED', blockReason: e?.blockReason ?? null })
     }

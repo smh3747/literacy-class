@@ -91,6 +91,11 @@ const { pathToFileURL } = require('url')
     const r = await pb.runPendingBatch([mk('a', '1'), mk('b', '2')], { now: c.now, sleep: c.sleep, claim: async () => true, regrade: async () => { calls++; return { success: false, error: '일일 한도 도달' } } })
     rec('하루 한도면 바로 멈춘다', r.state === 'daily' && calls === 1 && pb.progressText(r).endsWith(pb.BATCH_DAILY_MESSAGE))
   }
+  {
+    const c = fakeClock()
+    const r = await pb.runPendingBatch([mk('a', '1'), mk('b', '2')], { now: c.now, sleep: c.sleep, claim: async () => true, regrade: async (it) => (it.sub.id === 'a' ? { success: false, already: true } : { success: true }) })
+    rec('서버가 "이미 채점됨"이라고 답한 글은 그사이 점수가 나온 글로 센다', r.state === 'done' && r.graded === 1 && r.already === 1 && r.left === 0, JSON.stringify(r))
+  }
 
   // ── 학생 대기 안내 ──
   rec('멈춘 뒤 안내 문구', gd.POLL_STOPPED_TEXT === '아직 점수가 나오지 않았어요. 이 주제를 다시 열면 이어서 채점해요. 급하면 선생님께 말해 주세요.')
@@ -118,8 +123,9 @@ const { pathToFileURL } = require('url')
 
   // ── 한 번에 채점: 기존 재평가 경로 ──
   const comp = src('components/PendingGradeBatch.js')
-  rec('컴포넌트는 기존 재평가 함수를 부른다', /regradeSubmission\(item\.sub, item\.topic, graderId/.test(comp) && !/prompts\.server/.test(comp))
-  rec('관리자는 글마다 그 반의 열쇠로(classId 전달), 교사는 넘기지 않는다', /useClassKey && item\.classId \? \{ classId: item\.classId \} : \{\}/.test(comp))
+  // step696: 채점은 서버 경로(pages/api/grade-pending.js)로 한다. 권한·열쇠·저장 검사는 scripts/gate-grade-internal.js
+  rec('컴포넌트는 서버 경로를 부르고 프롬프트를 모른다', comp.includes("fetch('/api/grade-pending'") && !comp.includes('prompts.server'))
+  rec('학급 상한에 걸리면 쉬었다가 같은 글을 다시 부탁한다', comp.includes("data.reason === 'class_cap' && i < BATCH_CAP_RETRIES") && pb.BATCH_CAP_RETRY_MS === 15000 && pb.BATCH_CAP_RETRIES === 6)
   rec('시험 반은 관리자 목록에서 뺀다', /TEST_CLASS_ID/.test(comp))
   const rg = src('lib/regrade.js')
   rec('재평가 도우미: classId가 있을 때만 넘긴다', /const aiOpts = opts\.classId \? \{ classId: opts\.classId \} : \{\}/.test(rg) && /callAI\('regrade', \{[\s\S]*?\}, aiOpts\)/.test(rg))
@@ -127,7 +133,7 @@ const { pathToFileURL } = require('url')
   rec('교사 화면: 엿보기·열쇠 없음이면 버튼을 그리지 않는다', (tsub.match(/<PendingGradeBatch /g) || []).length === 2 && (tsub.match(/disabled=\{isImpersonating \|\| !hasApiKey/g) || []).length === 2)
   rec('교사 화면: 글마다 [이 글 다시 평가]가 조건 없이 있다(대기 글에도 보인다)', /regradeOne\(s, displayStudentName\(selectedStudent\.profile\)\)\}\s*\n\s*disabled=\{regrading === s\.id \|\| bulkRegrading\}/.test(tsub))
   const card = src('components/OpsReportCard.js')
-  rec('관리자 카드: 대기 글 줄 아래 [지금 채점하기]', /pendingNow: <PendingGradeBatch compact label="지금 채점하기"/.test(card) && /id: 'pendingNow'/.test(src('lib/opsReport.js')))
+  rec('관리자 카드: 대기 글 줄 아래 [지금 채점하기]', /<PendingGradeBatch compact label="지금 채점하기"/.test(card) && /id: 'pendingNow'/.test(src('lib/opsReport.js')))
 
   // ── 채점 실패 가르기 ──
   const T = (s) => `2026-12-08T03:${s}Z`

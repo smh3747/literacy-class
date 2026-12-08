@@ -36,3 +36,6 @@ _last-report.md
 
 # 소스 스냅샷 (로컬 산출물 — 프로젝트 지식 업로드용, 저장소에 넣지 않음)
 _snapshot/
+
+# step696: scripts/gate-grade-internal.js가 잠깐 쓰는 폴더
+.gate-tmp/

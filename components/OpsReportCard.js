@@ -93,7 +93,7 @@ function SectionBox({ sec, extra = {} }) {
                   {r.note && <span className="block text-xs text-gray-500 break-keep">{r.note}</span>}
                 </dd>
               </div>
-              {r.id && extra[r.id] ? <div className="flex justify-end">{extra[r.id]}</div> : null}
+              {r.id && extra[r.id] ? <div className="flex flex-col items-end">{extra[r.id]}</div> : null}
             </div>
           ))}
       </dl>
@@ -259,8 +259,12 @@ export default function OpsReportCard({ user }) {
             {/* 높이를 내용에 맞춘다(짧은 부분이 옆의 긴 부분만큼 늘어나지 않게 단으로 흘린다) */}
             <div className="lg:columns-2 lg:gap-3">
               {sections.map(sec => <SectionBox key={sec.key} sec={sec} extra={sec.key === 'stability' ? {
-                // step693: 지금 실제로 기다리는 글을 다시 세어, 있으면 [지금 채점하기]를 보여 준다(글마다 그 반의 열쇠, 기존 재평가 경로)
-                pendingNow: <PendingGradeBatch compact label="지금 채점하기" graderId={user?.id} useClassKey onDone={() => run('build')} />,
+                // step693: 지금 실제로 기다리는 글을 다시 세어, 있으면 [지금 채점하기]를 보여 준다. step696: 서버 경로 /api/grade-pending(평소 방식 채점)
+                //   시험 반 글은 따로 세어 [시험 반 N편 채점하기]로 보여 준다(운영 보고 숫자에는 넣지 않는다)
+                pendingNow: <>
+                  <PendingGradeBatch compact label="지금 채점하기" onDone={() => run('build')} />
+                  <PendingGradeBatch compact testOnly />
+                </>,
               } : undefined} />)}
             </div>
 
