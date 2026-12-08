@@ -16,6 +16,8 @@ import aiHandler from './ai'
 import { normalizeGradingResult, gradedRowFields, totalMaxOf } from '../../lib/gradeRow'
 import { GRADE_PENDING, GRADE_DONE } from '../../lib/gradeStatus'
 import { CLAIM_MS, CLASS_CAP_WINDOW_MS, isClaimable, underClassCap } from '../../lib/gradeDefer'
+import { waitUntil } from '@vercel/functions'
+import { runOpsAlertCheck } from '../../lib/opsAlert.server'   // step693: 자동 재시도가 실패할 때도 운영 경보 조건을 검사한다
 
 export const config = { maxDuration: 120 }
 
@@ -107,6 +109,9 @@ export default async function handler(req, res) {
     const result = aiRes.code === 200 ? aiRes.body?.result : null
     if (!result || typeof result !== 'object') {
       console.log(`[grade-backfill] status=pending code=${aiRes.code} ms=${Date.now() - t0}`)
+      // step693: 학생이 [제출]을 누르지 않아도 경보가 가게 여기서도 검사한다. 응답을 기다리게 하지 않고, 던지지 않는다.
+      //   같은 서버 인스턴스 1분 1회, 같은 종류 30분 1회 제한은 runOpsAlertCheck 안에 그대로 있다.
+      try { const p = runOpsAlertCheck(admin); try { waitUntil(p) } catch (_) {} } catch (_) {}
       return res.status(200).json({ status: GRADE_PENDING, reason: 'ai_failed' })
     }
 

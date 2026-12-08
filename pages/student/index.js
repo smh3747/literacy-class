@@ -1625,7 +1625,7 @@ export default function StudentHome() {
         // 교사가 차단 설정 + 90% 이상 동일 → 제출 막음
         return alert(
           '✋ 아직 제출할 수 없어요!\n\n' +
-          '처음 글이랑 거의 똑같아요. 맞춤법만 고친 것 같아요.\n' +
+          '바로 앞에 낸 글이랑 거의 똑같아요. 맞춤법만 고친 것 같아요.\n' +
           '선생님이 알려준 \'더 발전시킬 점\'을 보고\n' +
           '내용을 더 자세히 쓰거나 새로운 생각을 더해 주세요. 💪'
         )
@@ -1633,7 +1633,7 @@ export default function StudentHome() {
       if (sim >= 0.85 && lenDiff < longer.length * 0.1) {
         // 그 외: 경고만 (제출은 허용)
         const ok = confirm(
-          '✏️ 처음 글이랑 거의 똑같아요!\n\n' +
+          '✏️ 바로 앞에 낸 글이랑 거의 똑같아요!\n\n' +
           '맞춤법만 살짝 고친 것 같아요. 선생님이 알려준 \'더 발전시킬 점\'을 보고\n' +
           '내용을 더 자세히 쓰거나 새로운 생각을 더하면 점수가 더 오를 거예요.\n\n' +
           '그래도 이대로 제출할까요?'
@@ -2397,11 +2397,16 @@ export default function StudentHome() {
                     <details className="group">
                       <CollapseSummary
                         title={<h4 className="text-sm font-bold flex-shrink-0">📝 내 글 보기</h4>}
-                        badge={feedbackResult.corrections?.length > 0 && (
+                        badge={feedbackResult.corrections?.length > 0 ? (
                           <span className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded-full flex-shrink-0">
                             맞춤법/띄어쓰기 {feedbackResult.corrections.length}개
                           </span>
-                        )}
+                        ) : (Array.isArray(feedbackResult.corrections) && currentSub?.strict_status !== 'pending' && currentSub?.strict_status !== 'skipped') ? (
+                          // step693: 교정이 0건이면 그 사실을 알려 준다. 맞춤법 검사가 미뤄졌거나(pending) 건너뛴(skipped) 글에는 붙이지 않는다.
+                          <span className="text-xs bg-gray-100 text-gray-600 px-2 py-1 rounded-full break-keep">
+                            맞춤법 틀린 곳을 찾지 못했어요
+                          </span>
+                        ) : null}
                       />
                       <div className="mt-2">
                         {/* step601: 피크로 전용 맞춤법 검사가 보류된 글 — 배지 + 30초 폴링, done이면 밑줄 갱신·배지 제거 */}

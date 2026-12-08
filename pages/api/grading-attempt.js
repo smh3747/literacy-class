@@ -8,10 +8,13 @@
 //     → 그 미완료 행에 종료 시각·대기(ms)·경로·제출 id를 채운다
 // 원칙: 측정 전용. 학생 화면은 응답을 기다리지 않고(발사 후 망각) 실패해도 제출 흐름에 영향이 없다.
 //   글 본문·실명·번호는 받지도 저장하지도 않는다. 표는 RLS 정책 없음(서비스 롤 전용).
+// step693: done의 path가 'deferred'(글 먼저 저장)이면 다른 AI 확인(lib/aiProbe.server.js)을 응답과 따로 한 번 부른다.
 import { createClient } from '@supabase/supabase-js'
 import { ATTEMPT_JOIN_MS, segmentFields, clientSegmentFields } from '../../lib/gradingTiming'
 import { waitUntil } from '@vercel/functions'
 import { runOpsAlertCheck } from '../../lib/opsAlert.server'   // step688: 운영 즉시 알림 검사(응답과 따로, 실패는 삼킴)
+import { runAiProbe } from '../../lib/aiProbe.server'           // step693: 다른 AI 확인(응답과 따로, 실패는 삼킴, 전체 5분에 1회)
+import { PROBE_PATH } from '../../lib/aiProbe'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -68,6 +71,21 @@ export default async function handler(req, res) {
     }
 
     // done
+    // step693: 글을 점수 없이 먼저 받아 둔 순간(path 'deferred')이면 다른 AI가 되는지 한 줄 질문으로 확인해 기록만 한다.
+    //   기다리지 않는다(이 API의 응답과 무관). 글 본문은 보내지 않고, 결과는 채점에 쓰지 않는다. runAiProbe는 던지지 않는다.
+    if (path === PROBE_PATH && me.class_id) {
+      try {
+        const p = (async () => {
+          let reason = null
+          if (UUID_RE.test(String(submissionId || ''))) {
+            const { data: s } = await admin.from('submissions').select('grade_reason').eq('id', submissionId).maybeSingle()
+            reason = s?.grade_reason || null
+          }
+          return runAiProbe(admin, { classId: me.class_id, reason })
+        })().catch(() => {})
+        try { waitUntil(p) } catch (_) {}
+      } catch (_) {}
+    }
     if (!open) return res.status(200).json({ ok: false, skipped: 'no_open_row' })
     const waitMs = Math.max(0, now.getTime() - new Date(open.started_at).getTime())
     const base = {

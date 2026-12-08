@@ -6,6 +6,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
 import InfoTip from './InfoTip'
+import PendingGradeBatch from './PendingGradeBatch'   // step693: 점수 대기 글 [지금 채점하기]
 import {
   sectionsOf, headlineOf, displayLines, judgeFromMetrics, expectedReportDate, kstToday, addDays, dateLabel, titleOf, periodText, madeText,
   VERDICT_LABEL, VERDICT_LEGEND, HIDDEN_NOTE, PARTIAL_NOTE, ALERT_BAND_PATTERN, ALERT_COOLDOWN_MS,
@@ -58,7 +59,7 @@ function ListBlock({ list }) {
   )
 }
 
-function SectionBox({ sec }) {
+function SectionBox({ sec, extra = {} }) {
   return (
     <div className="bg-white rounded-lg border border-gray-200 px-3 py-2.5 mb-3 break-inside-avoid">
       <h3 className="text-sm font-bold text-gray-900">{sec.title}</h3>
@@ -84,12 +85,15 @@ function SectionBox({ sec }) {
               </tbody>
             </table>
           ) : (
-            <div key={i} className={`flex items-start justify-between gap-3 text-sm ${r.sub ? 'pl-3' : ''}`}>
-              <dt className="text-gray-600 break-keep min-w-0">{r.label} <InfoTip text={r.info} /></dt>
-              <dd className="text-right shrink-0 max-w-[60%]">
-                <span className={`${String(r.value).length > 14 ? 'break-keep' : 'whitespace-nowrap'} ${VALUE_TONE[r.tone] || 'text-gray-900 font-semibold'}`}>{r.value}</span>
-                {r.note && <span className="block text-xs text-gray-500 break-keep">{r.note}</span>}
-              </dd>
+            <div key={i}>
+              <div className={`flex items-start justify-between gap-3 text-sm ${r.sub ? 'pl-3' : ''}`}>
+                <dt className="text-gray-600 break-keep min-w-0">{r.label} <InfoTip text={r.info} /></dt>
+                <dd className="text-right shrink-0 max-w-[60%]">
+                  <span className={`${String(r.value).length > 14 ? 'break-keep' : 'whitespace-nowrap'} ${VALUE_TONE[r.tone] || 'text-gray-900 font-semibold'}`}>{r.value}</span>
+                  {r.note && <span className="block text-xs text-gray-500 break-keep">{r.note}</span>}
+                </dd>
+              </div>
+              {r.id && extra[r.id] ? <div className="flex justify-end">{extra[r.id]}</div> : null}
             </div>
           ))}
       </dl>
@@ -254,7 +258,10 @@ export default function OpsReportCard({ user }) {
 
             {/* 높이를 내용에 맞춘다(짧은 부분이 옆의 긴 부분만큼 늘어나지 않게 단으로 흘린다) */}
             <div className="lg:columns-2 lg:gap-3">
-              {sections.map(sec => <SectionBox key={sec.key} sec={sec} />)}
+              {sections.map(sec => <SectionBox key={sec.key} sec={sec} extra={sec.key === 'stability' ? {
+                // step693: 지금 실제로 기다리는 글을 다시 세어, 있으면 [지금 채점하기]를 보여 준다(글마다 그 반의 열쇠, 기존 재평가 경로)
+                pendingNow: <PendingGradeBatch compact label="지금 채점하기" graderId={user?.id} useClassKey onDone={() => run('build')} />,
+              } : undefined} />)}
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 pt-1">

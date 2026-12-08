@@ -14,6 +14,7 @@ import { escapeHtml } from '../../lib/escapeHtml'
 import { callAI } from '../../lib/aiClient'
 import { retryOnce } from '../../lib/loadRetry'   // step677: 조회 실패를 "미제출"로 보이지 않게(자동 재시도 1회)
 import LoadFailNotice from '../../components/LoadFailNotice'  // step679
+import PendingGradeBatch from '../../components/PendingGradeBatch'   // step693: 점수 대기 글 한 번에 채점
 import { toKST } from '../../lib/timeFormat'
 import { splitFeedbackItems } from '../../lib/feedbackFormat'
 import { displayStudentName, displayStudentNameWithNumber } from '../../lib/displayName'
@@ -976,6 +977,8 @@ export default function TeacherSubmissions() {
                 <Link href={withImpersonation("/teacher")} className="text-gray-600">←</Link>
                 <h1 className="text-xl font-bold">학생 글 보기</h1>
               </div>
+              {/* step693: 우리 반의 점수 대기 글을 기존 재평가 경로로 한 번에 채점(대기 글이 없으면 보이지 않는다) */}
+              <PendingGradeBatch classId={classInfo?.id} graderId={user?.id} disabled={isImpersonating || !hasApiKey || !classInfo?.id} />
               <div className="bg-white rounded-2xl p-5 shadow-sm">
                 <h3 className="font-bold mb-3">📚 등록된 주제 ({topics.length}개)</h3>
                 {/* step493: 학급 주제/챌린지 3단 필터 — source_supply_id 유무로 판정 */}
@@ -1208,6 +1211,10 @@ export default function TeacherSubmissions() {
                 if (parts.length === 0) return null
                 return <p className="text-xs text-gray-600 px-1">{parts.join(' · ')}</p>
               })()}
+
+              {/* step693: 점수 대기 글 한 번에 채점(반 전체 기준). 끝나면 이 주제 화면을 새로 불러온다 */}
+              <PendingGradeBatch classId={classInfo?.id} graderId={user?.id} disabled={isImpersonating || !hasApiKey || !classInfo?.id || bulkRegrading}
+                onDone={() => openTopic(selectedTopic)} />
 
               {/* 🔄 일괄 재평가 진행 상황 */}
               {bulkRegrading && (
