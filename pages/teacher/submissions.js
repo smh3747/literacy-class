@@ -25,6 +25,7 @@ import { fetchShowcaseStatus } from '../../lib/showcaseStatusClient'   // step63
 import { showcaseBadge } from '../../lib/showcaseStatus'               // step632: 배지 재료(순수)
 import { STAMPS, stampLabel } from '../../lib/stamps'
 import ImpersonationBanner from '../../components/ImpersonationBanner'
+import CongestionBanner from '../../components/CongestionBanner'   // step700: 구글 혼잡 알림 띠(표시만)
 import KeyNavHint from '../../components/KeyNavHint'
 import { getEffectiveProfile, withImpersonation } from '../../lib/impersonation'
 import { calcAddedRanges, emitWithAdded } from '../../lib/textDiff'   // step537: 인라인(step474)에서 공용화
@@ -967,6 +968,7 @@ export default function TeacherSubmissions() {
       <div className="min-h-screen bg-gray-50">
         {isImpersonating && <ImpersonationBanner targetName={user.realname} targetSchool={user.school} />}
         <Header user={user} onLogout={logout} />
+        <CongestionBanner />
         <main className={`mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 space-y-4 ${
           view === 'studentDetail' ? 'max-w-4xl xl:max-w-[1600px]' : 'max-w-[1400px]'
         }`}>

@@ -27,7 +27,7 @@ import { formatMyRank, cheerSeed } from '../../lib/rankDisplay'   // step539: �
 import { normalizeGradingResult, gradedRowFields } from '../../lib/gradeRow'   // step671: 채점 결과 보정·저장 필드(서버 나중 채점과 공용)
 import { isTestStudentProfile } from '../../lib/testStudent'   // step675: 지정된 시험 학생만 붙여넣기 허용
 import GradePendingBadge from '../../components/GradePendingBadge'   // step671: 채점 보류 글 폴링(나중 채점 트리거)
-import { isPendingGrade, isFailedGrade, pendingRowFields, STUDENT_PENDING_TITLE, STUDENT_PENDING_MESSAGE } from '../../lib/gradeStatus'   // step669: 채점 보류 표식(표시만)
+import { isPendingGrade, isFailedGrade, pendingRowFields, STUDENT_PENDING_TITLE, STUDENT_PENDING_CARD_MESSAGE, STUDENT_PENDING_CARD_NOTE } from '../../lib/gradeStatus'   // step669: 채점 보류 표식(표시만)
 import { isSafetyBlockedErr, isBlockedSubmission, blockedRowFields, blockedNotificationArgs, STUDENT_BLOCKED_MESSAGE, SAFETY_BLOCK_CODE } from '../../lib/safetyBlock'
 import PeerShareCard from '../../components/PeerShareCard'   // step621: 우리 반 친구들 글
 import { fetchPeerShare, peerShareNotifyArgs } from '../../lib/peerShareClient'
@@ -2326,8 +2326,8 @@ export default function StudentHome() {
                         {gradePending && (
                         <div className="bg-amber-50 border-2 border-amber-200 rounded-xl p-4">
                           <h3 className="text-sm font-bold text-amber-900 mb-1.5">{STUDENT_PENDING_TITLE}</h3>
-                          <p className="text-sm text-amber-900 break-keep leading-relaxed">{STUDENT_PENDING_MESSAGE}</p>
-                          <p className="text-xs text-amber-700 mt-2 break-keep">내 글은 잘 저장됐어요. 점수가 나오면 여기에서 볼 수 있어요.</p>
+                          <p className="text-sm text-amber-900 break-keep leading-relaxed">{STUDENT_PENDING_CARD_MESSAGE}</p>
+                          <p className="text-xs text-amber-700 mt-2 break-keep">{STUDENT_PENDING_CARD_NOTE}</p>
                           {/* step671: 화면이 열려 있는 동안 서버에 채점을 다시 부탁한다(엿보기는 폴링 안 함). 점수가 붙으면 이 화면을 새로 불러온다 */}
                           <GradePendingBadge submissionId={currentSub?.id} disabled={isImpersonating}
                             onGraded={() => { if (user && todayTopic?.id) loadTodayTopic(user, todayTopic.id) }} />

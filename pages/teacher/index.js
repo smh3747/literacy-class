@@ -13,6 +13,7 @@ import StudentLoginInfoCard from '../../components/StudentLoginInfoCard'
 import SetupChecklist from '../../components/SetupChecklist'
 import StudentFeedbackCard from '../../components/StudentFeedbackCard'
 import ImpersonationBanner from '../../components/ImpersonationBanner'
+import CongestionBanner from '../../components/CongestionBanner'   // step700: 구글 혼잡 알림 띠(표시만)
 import FeedbackModal from '../../components/FeedbackModal'   // step630: "✉️ 운영자에게 쪽지" 카드 — 헤더 💬 의견과 같은 모달·저장소 재사용
 import PasswordInput from '../../components/PasswordInput'
 import { isValidEmail } from '../../lib/email'
@@ -1002,6 +1003,7 @@ export default function TeacherHome() {
       <div className="min-h-screen bg-gray-50">
         {isImpersonating && <ImpersonationBanner targetName={user.realname} targetSchool={user.school} />}
         <Header user={user} onLogout={logout} />
+        <CongestionBanner />
         {showFeedback && <FeedbackModal onClose={() => setShowFeedback(false)} replyHint />}
         <main className="max-w-4xl mx-auto px-4 py-6 space-y-5">
           {/* 🆕 step161: 비번 초기화된 계정 — 변경 강하게 유도 */}

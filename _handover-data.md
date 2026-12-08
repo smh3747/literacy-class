@@ -31,7 +31,10 @@
   - `1af1b84` step697(spell): **문체역행 판정을 문장 조각 단위로**(문장 경계에 걸친 교정이 판정을 피하던 것 차단).
   - `571bbd9` step696(main): 점수 대기 글을 담임·관리자가 평소 방식으로 채점(`pages/api/grade-pending.js`, `req.internalSubject`). **⚠ 번호 중복: 696은 spell `fa45871`과 main `571bbd9` 두 개다(해시가 권위).**
   - `75ef6fd` step698(main): **styleUnify 끝맺음 판정에 청유형 추가(spell 696 정합)** — `lib/styleUnify.js` `endsPolite`('읍시다'·'십시오' 끝, 또는 '시다' 끝이면서 앞 글자 받침 ㅂ)를 endsFormal 참·endsPlain 거짓으로. `isPoliteEnding`과 같은 식. '아니다' 예외·TAIL_RE·표식 조건·순서·필드 불변. gate-style-unify 17→22.
-  - 이력 순서는 835572a→fa45871→1af1b84→571bbd9→75ef6fd. 이 문서 커밋이 699. **다음은 700.**
+  - 이력 순서는 835572a→fa45871→1af1b84→571bbd9→75ef6fd. 이 문서 커밋이 699.
+  - step700(main, **로컬 커밋. push는 사용자가 말할 때**): **구글 혼잡 알림 띠(표시만).** `lib/congestionNotice.js`(순수: 10분 창에 눌렀을 때 실패 5번 또는 보류 5편이면 busy. 경보 ALERT_RULES의 전체 합계와 같은 값, 한 반 기준은 안 씀. 기준이 내려가도 마지막 신호 뒤 채점 성공 흔적이 없으면 busy 유지, 성공이 확인되면 30분 recovered, 성공 없이 2시간이면 말없이 ok. 30분 안에 다시 몰리면 같은 혼잡으로 이음) + `lib/congestionNotice.server.js`(읽기만, 인스턴스마다 1분 보관, 시험 반 제외, 실패 가르기는 경보와 같은 `splitGradeFailures`) + `pages/api/congestion.js`(GET, 로그인 확인 없음, 답은 state·since·clearedAt뿐) + `components/CongestionBanner.js`(교사 홈·학생 글 보기 Header 바로 아래, 2분마다, 엿보기 동일, `?congestionDemo=busy|recovered`로 모양 확인). 학생 노란 카드 문구는 `STUDENT_PENDING_CARD_MESSAGE`·`STUDENT_PENDING_CARD_NOTE`(기록 화면의 `STUDENT_PENDING_MESSAGE`는 그대로). 게이트 `gate-congestion-notice` 48 신설(총 29종). 12/8 실제 기록에 대 보면 12:02 혼잡 띠(12:01부터) → 12:31~12:32 잠깐 풀림 띠 → 13:13 풀림 띠 → 13:43 사라짐.
+  - **⚠ 700의 문구는 아직 사실이 아닌 약속을 담고 있다**: "풀리면 자동으로 채점돼요", "다온클래스가 계속 챙기고 있어요". 지금은 학생 화면이 열려 있을 때와 담임·관리자가 버튼을 누를 때만 채점된다. 서버가 알아서 채점하는 장치(계획 (가), `/api/grade-sweep`)와 함께 또는 그 뒤에 push하길 권했다.
+  - **다음은 701.**
   - **게이트 현황(12/8, 28종 전체 PASS)**: gate-korean-rules **237** / gate-prompts **215** / gate-style-unify **22** / gate-grade-internal 38 / gate-ops-report 213 / gate-pending-batch 49 / gate-change-facts 20. build 통과.
 - **★완료 트랙 step673~675 (2026-11-11, 관리자 시험 학생 / 시험 반 보조 / 채점 보류 전 학급 적용)** — 전부 push 완료. 판독·조사·실검증 기록은 §13 [★11/11 판독·시험 학생·671 실검증·전 학급 적용] 블록.
   - `3f12088` step673: **관리자 "🧪 시험 학생으로 열기".** 원칙은 "관리자 권한을 학생 쓰기 경로에 풀지 않고 진짜 학생 세션으로 바꿔 탄다". `lib/testStudent.js`(순수: 시험 반 6975 `TEST_CLASS_ID`, 시험 학생 아이디 `sihum6975a`·`sihum6975b`, `isTestStudentProfile`, `testStudentRefusal`, `isTestTab`) + `pages/api/admin-test-student.js`(입력은 accessToken·slot뿐, 학생 id를 받지 않음 → 프로필·인증 계정 대조 → `test_student_opens` 기록(실패하면 발급 거부) → 일회용 로그인 링크 → 링크 계정 재대조) + `pages/test-student.js`(착지, 토큰 로그인 뒤 /student) + `lib/supabase.js`(착지 주소로 들어온 탭만 sessionStorage·별도 저장 이름. 다른 탭은 종전과 같음) + `components/AdminTestStudentButton.js`(관리자 머리줄). SQL `migrations/step673-test-student-opens.sql` **적용 완료**, 계정 2개는 `node scripts/make-test-students.mjs --apply`로 **생성 완료**(닉네임 "시험 학생 1"·"시험 학생 2", 번호 98·99, 실명 없음). 게이트 `gate-test-student`.
@@ -667,7 +670,7 @@ export const GRAMMAR_NOTICE_TEACHER =
   - **시험 반 확인 절차(사용자, push 뒤)**: ① 시험 학생으로 첫 글 제출(점수 확인) ② 수정본에 `#보류시험`을 넣어 제출, 노란 카드가 뜨면 20초 안에 탭 닫기 ③ 운영 보고 → 자세히 보기 → [시험 반 1편 채점하기] → "1편 중 1편 채점했어요." ④ 그 글에 점수, 교사 화면에 "🔄 재평가" 시각 없음, 보조 모델 배지 없음 ⑤ Vercel 로그 `[rewrite-facts] prevEssay NNN자` ⑥ `#보류시험`이 든 첫 글로 한 번 더(맞춤법 밑줄이 평소처럼).
   - **(가) 화면이 꺼져도 서버가 채점**은 이 표식을 그대로 쓰면 된다. 남은 일은 몇 분마다 깨우는 장치(크론은 `vercel.json`에 하루 1번짜리뿐)와 학급별 상한.
 - **⚠ 번호 중복(12/8 병렬)**: 696은 두 개다. spell `fa45871`(존댓말 청유형 분류)와 main의 이 커밋(대기 글 평소 방식 채점). 697은 spell `1af1b84`(문체역행 판정을 문장 조각 단위로). main 696은 그 둘 위에 rebase해서 올렸다(파일 겹침 없음). 게이트 gate-grade-internal은 38건(다른 세션 커밋에 깨지는 "BASE 뒤로 파일 불변" 검사 1건을 뺌).
-- **다음 번호 = 700.** (698은 styleUnify 청유형 정합 `75ef6fd`, 699는 그 기록 문서 커밋. §1 696~698 블록)
+- **다음 번호 = 701.** (698은 styleUnify 청유형 정합 `75ef6fd`, 699는 그 기록 문서 커밋. §1 696~698 블록)
 
 **[★11/25 매일 운영 보고서 + 즉시 알림]** (step688. 로컬 커밋, push는 사용자가 "push 해 줘" 할 때)
 - **무엇**: 관리자 화면 맨 위 "📋 오늘 운영 보고" 카드(`components/OpsReportCard.js`). 매일 06:00 UTC 크론(`pages/api/cron-ops-report.js`, Hobby 가정이라 15:00~15:59 KST 사이 실행)이 전날 15:00~당일 15:00 구간을 집계해 `ops_reports`에 날짜당 1행으로 덮어쓴다. 집계·판정·문장·화면 구성은 전부 `lib/opsReport.js`(순수, import 없음), 자료 읽기는 `lib/opsReport.server.js`. 시험 반 6975 제외, 본문·실명 미조회.
