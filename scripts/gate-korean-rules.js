@@ -232,6 +232,13 @@ const MERGE = [
   { name: '가전 제품→가전제품(정답 방향 통과)',         corr: { original: '가전 제품', correction: '가전제품' },     essay: '우리 집 가전 제품을 샀다.',  expect: 'kept' },    // step649: 붙이기는 코드로 막지 않음(왕복은 반대 방향 차단으로 끊김)
   { name: '어린아이들이 뛰어놀앗다→뛰어놀았다(합성어 보존, 오타 교정 통과)', corr: { original: '어린아이들이 뛰어놀앗다', correction: '어린아이들이 뛰어놀았다' }, essay: '어린아이들이 뛰어놀앗다.', expect: 'kept' }, // step649: 합성어가 붙어 있으면 다른 교정은 무관
   { name: '여러가지→여러 가지(목록 밖, 띄우기 통과)',   corr: { original: '여러가지', correction: '여러 가지' },     essay: '여러가지 색이 있다.',        expect: 'kept' },    // step649: 띄어 쓰는 구는 목록에 없음
+  // step696: 존댓말 청유형 '-ㅂ시다'는 반말이 아니다. isPlainToPoliteChange는 export가 아니라 병합 결과로 확인한다.
+  //   첫 케이스(존댓말 다수 글)는 필터가 꺼져 있어 종전에도 통과했다. 판정이 false로 바뀐 것은 둘째·셋째 케이스가 드러낸다
+  //   (반말 다수 글에서 종전엔 '문체역행'으로 폐기되던 교정이 이제 통과). 넷째는 받침 없는 '-시다'가 종전대로 반말임을 고정.
+  { name: '존댓말 다수 글 관찰해 봅시다→관찰해 보십시오(step696: 반말→존댓말 아님, 통과)', corr: { original: '관찰해 봅시다.', correction: '관찰해 보십시오.' }, essay: '저는 식물을 좋아해요. 매일 물을 줘요. 잎이 자라는 모습이 신기해요. 우리 함께 식물을 관찰해 봅시다.', expect: 'kept' }, // step696 (11/20 실사례형. 이 교정은 코드가 막지 않는다. 차단 지점은 프롬프트 "반말 소수" 인용에서 빠지는 것)
+  { name: '반말 다수 글 노력합시다→노력해요(step696: 원문이 존댓말 청유라 문체역행 아님, 통과)', corr: { original: '노력합시다.', correction: '노력해요.' }, essay: '나는 축구가 좋다. 매일 공을 찬다. 친구들과 뛰면 신난다. 우리 모두 노력합시다.', expect: 'kept' }, // step696 (종전: plain 4·formal 0에서 반말→존댓말로 판정되어 폐기)
+  { name: '반말 다수 글 사람들이 됩시다→사람들이 됩니다(step696: 문체역행 아님, 통과)', corr: { original: '사람들이 됩시다.', correction: '사람들이 됩니다.' }, essay: '나는 축구가 좋다. 매일 공을 찬다. 친구들과 뛰면 신난다. 서로 돕는 사람들이 됩시다.', expect: 'kept' }, // step696
+  { name: '반말 다수 글 하시다→하세요(step696: 받침 없는 -시다는 종전대로 반말 → 문체역행 폐기)', corr: { original: '하시다.', correction: '하세요.' }, essay: '나는 축구가 좋다. 매일 공을 찬다. 친구들과 뛰면 신난다. 선생님도 축구를 하시다.', expect: 'dropped' }, // step696
 ]
 
 // step560: countSentenceStyles(essay) 직접 테스트 — 문체역행 필터의 발동 조건 판정 헬퍼.
@@ -252,6 +259,15 @@ const STYLE = [
   { name: '"~는 아니다." 포함 글 → 반말로 분류(formal 2·plain 2)', essay: '정말 재미있어요. 다들 해 보세요. 축구를 그만둘 생각은 아니다. 매일 공을 찬다.', formal: 2, plain: 2, minority: null, minoritySentences: [] }, // step659
   { name: '"~는 아니다." 반말 소수 글 → 소수 plain 목록에', essay: '정말 재미있어요. 다들 해 보세요. 축구는 최고예요. 축구를 그만둘 생각은 아니다.', formal: 3, plain: 1, minority: 'plain', minoritySentences: ['축구를 그만둘 생각은 아니다.'] }, // step659 (종전엔 전부 존댓말 4로 세었음)
   { name: '소수 7개 → 목록 5개 상한(등장 순)', essay: Array.from({ length: 10 }, () => '저는 법을 지켜요.').join(' ') + ' ' + Array.from({ length: 7 }, (_, i) => `법이 ${i + 1}개 있다.`).join(' '), formal: 10, plain: 7, minority: 'plain', minoritySentences: ['법이 1개 있다.', '법이 2개 있다.', '법이 3개 있다.', '법이 4개 있다.', '법이 5개 있다.'] },
+  // step696: 존댓말 청유형 '-ㅂ시다/-읍시다'·'-십시오'는 formal. 종전엔 끝이 '다'라 plain으로 세어 "반말 소수" 목록에 들어갔다('-십시오'는 종전엔 집계 제외).
+  { name: '"관찰해 봅시다." → formal(소수 목록에 없음)', essay: '저는 식물을 좋아해요. 매일 물을 줘요. 잎이 자라요. 우리 함께 식물을 관찰해 봅시다.', formal: 4, plain: 0, minority: null, minoritySentences: [] }, // step696 (종전 formal 3·plain 1·소수 plain)
+  { name: '"사람들이 됩시다." → formal', essay: '저는 친구를 도와요. 서로 도우면 좋아요. 모두가 웃어요. 서로 돕는 사람들이 됩시다.', formal: 4, plain: 0, minority: null, minoritySentences: [] }, // step696
+  { name: '"노력합시다." → formal', essay: '저는 환경을 지켜요. 쓰레기를 주워요. 물도 아껴 써요. 우리 모두 노력합시다.', formal: 4, plain: 0, minority: null, minoritySentences: [] }, // step696
+  { name: '"둡시다." → formal', essay: '저는 정리를 잘해요. 책은 책장에 꽂아요. 가방은 걸어요. 물건은 제자리에 둡시다.', formal: 4, plain: 0, minority: null, minoritySentences: [] }, // step696
+  { name: '"줄입시다."·"먹읍시다." → formal', essay: '저는 급식을 좋아해요. 쓰레기를 줄입시다. 골고루 먹읍시다.', formal: 3, plain: 0, minority: null, minoritySentences: [] }, // step696
+  { name: '"해 보십시오." → formal', essay: '저는 줄넘기를 해요. 매일 하면 튼튼해져요. 정말 재미있어요. 여러분도 한번 해 보십시오.', formal: 4, plain: 0, minority: null, minoritySentences: [] }, // step696 (종전 formal 3·plain 0, 집계 제외)
+  { name: '청유형과 진짜 반말이 섞이면 반말만 소수 목록에', essay: '저는 식물을 좋아해요. 매일 물을 줘요. 우리 함께 관찰해 봅시다. 잎이 자란다.', formal: 3, plain: 1, minority: 'plain', minoritySentences: ['잎이 자란다.'] }, // step696
+  { name: '"친구가 하시다." → 종전대로 plain(받침 없는 -시다)', essay: '저는 축구를 좋아해요. 매일 공을 차요. 정말 재미있어요. 친구가 하시다.', formal: 3, plain: 1, minority: 'plain', minoritySentences: ['친구가 하시다.'] }, // step696
 ]
 
 // step623: hasLongNoSpaceRun(essay, 40)·checkSpacingIntegrity(original, corrected) 직접 테스트.
