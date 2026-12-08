@@ -75,6 +75,30 @@ const { pathToFileURL } = require('url')
     rec('NOTAG', "step660 ③ 반말 다수 글의 '아니다'→'아니에요' → 미부여(minority=formal, 종전과 같음)", flags(out) === '0', `flags=${flags(out)}`)
   }
 
+  // ── step698: 존댓말 청유형 '-ㅂ시다/-십시오'(spell 696 정합) ──
+  {
+    // 존댓말 다수(청유형 포함 4문장) + 반말 1문장. 청유형끼리의 교정은 반말이 아니므로 표식 없음.
+    const essay = '오늘은 과학 시간에 식물을 보았습니다. 잎의 모양이 서로 달랐어요. 우리 모두 잎을 관찰해 봅시다. 잎맥은 물이 지나가는 길이다. 다음에도 열심히 살펴보겠습니다.'
+    const out = tagStyleUnify([C('관찰해 봅시다.', '관찰해 보십시오.', '공손하게 써요')], essay)
+    rec('NOTAG', "step698 존댓말 다수 글의 '관찰해 봅시다.'→'관찰해 보십시오.' → 미부여(반말이 아님)", flags(out) === '0', `flags=${flags(out)}`)
+    const out2 = tagStyleUnify([C('길이다', '길입니다', '존댓말로 통일해요')], essay)
+    rec('TAG', 'step698 같은 글의 반말 1문장 통일 교정은 종전대로 부여', flags(out2) === '1', `flags=${flags(out2)}`)
+  }
+  {
+    // 반말 다수(4문장) + 청유형 존댓말 1문장 → 청유형이 소수(존댓말) 끝으로 읽혀야 통일 교정에 표식이 붙는다
+    const essay = '주말에 가족과 바다에 갔다. 파도가 정말 컸다. 동생과 모래성을 만들었다. 다음에 또 같이 가 봅시다. 그날이 기다려진다.'
+    const out = tagStyleUnify([C('가 봅시다', '가 본다', '반말로 통일')], essay)
+    rec('TAG', "step698 반말 다수 글의 청유형 '가 봅시다'→'가 본다' → 부여(청유형은 존댓말 끝)", flags(out) === '1', `flags=${flags(out)}`)
+    const out2 = tagStyleUnify([C('가 봅시다', '가 보십시오')], essay)
+    rec('NOTAG', "step698 반말 다수 글의 '가 봅시다'→'가 보십시오' → 미부여(교정 끝이 반말이 아님)", flags(out2) === '0', `flags=${flags(out2)}`)
+  }
+  {
+    // '마시다'는 '시다'로 끝나지만 앞 글자에 ㅂ 받침이 없다 → 반말 끝 그대로
+    const essay = '오늘은 학교에서 독서 수업을 했습니다. 저는 동화책을 골랐어요. 책을 다 읽고 느낀 점을 썼습니다. 쉬는 시간에 물을 마시다. 다음에도 열심히 읽겠습니다.'
+    const out = tagStyleUnify([C('마시다', '마십니다', '존댓말로 통일해요')], essay)
+    rec('TAG', "step698 '마시다'(ㅂ 받침 아님)는 반말 끝 → 통일 교정에 부여", flags(out) === '1', `flags=${flags(out)}`)
+  }
+
   // ── NOTAG: 표식이 붙지 않아야 하는 경우 ──
   {
     const essay = '주말에 가족과 바다에 갔다. 파도가 정말 컸다. 동생과 모래성을 만들었다. 다음에 또 가고 싶다.'
