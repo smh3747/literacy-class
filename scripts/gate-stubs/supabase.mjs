@@ -27,6 +27,11 @@ class Q {
   single() { this.one = true; return this }
   run() {
     const g = globalThis.__gate
+    // step701: grade_sweeps 표는 "표 없음"과 기본 키(minute) 충돌을 흉내 낸다
+    if (this.op === 'insert' && this.t === 'grade_sweeps') {
+      if (g.noSweepTable) return { data: null, error: { code: '42P01', message: 'relation "grade_sweeps" does not exist' } }
+      if (this.rows().some(r => r.minute === this.vals.minute)) return { data: null, error: { code: '23505', message: 'duplicate key' } }
+    }
     if (this.op === 'insert') { const list = Array.isArray(this.vals) ? this.vals : [this.vals]; this.rows().push(...list); g.writes.push({ table: this.t, op: 'insert', rows: list }); return { data: this.returning ? list : null, error: null } }
     let rows = this.rows().filter(r => this.f.every(fn => fn(r)))
     if (this.op === 'update') { rows.forEach(r => Object.assign(r, this.vals)); g.writes.push({ table: this.t, op: 'update', vals: this.vals, n: rows.length, ids: rows.map(r => r.id) }); return { data: this.returning ? rows.map(r => ({ ...r })) : null, error: null } }

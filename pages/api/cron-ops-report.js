@@ -4,6 +4,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { closedReportDate } from '../../lib/opsReport'
 import { buildAndSaveReport } from '../../lib/opsReport.server'
+import { sendCongestionDayNotices } from '../../lib/congestionDayNotice.server'
 
 export const config = { maxDuration: 120 }
 
@@ -21,7 +22,9 @@ export default async function handler(req, res) {
   try {
     const dateKey = closedReportDate(Date.now())
     const row = await buildAndSaveReport(admin, dateKey, { source: 'cron' })
-    return res.status(200).json({ ok: true, date: row.report_date, verdict: row.verdict })
+    // step701: 혼잡이 있었고 풀린 날이면 영향받은 반 담임에게 알림 1건(반마다 하루 1통). 보고와 무관하게 돌고, 던지지 않는다.
+    const notice = await sendCongestionDayNotices(admin)
+    return res.status(200).json({ ok: true, date: row.report_date, verdict: row.verdict, notice })
   } catch (e) {
     console.error('cron-ops-report 오류:', e?.message || e)
     return res.status(500).json({ error: '보고를 만들지 못했어요' })

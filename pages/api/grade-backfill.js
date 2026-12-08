@@ -130,6 +130,7 @@ export default async function handler(req, res) {
       .update(fields).eq('id', sub.id).eq('grade_status', GRADE_PENDING).select('id')
     if (saveErr) throw saveErr
     console.log(`[grade-backfill] status=${saved && saved.length ? 'done' : 'raced'} ms=${Date.now() - t0}`)
+    if (saved && saved.length) { try { waitUntil(import('../../lib/gradeSweepKick.server').then(m => m.sweepKickPromise('backfill')).catch(() => {})) } catch (_) {} }   // step701: 구글이 된다는 신호. 남은 대기 글을 서버가 채점하게 깨운다(응답과 따로, 실패는 삼킴)
 
     // 🔔 학생 알림(비차단). 유형은 'message' 재사용(step541 규칙: 유형 11종 고정). 점수·본문은 싣지 않는다.
     if (saved && saved.length) {

@@ -135,7 +135,10 @@ const ANSWER = { scores: [35, 25, 25], total: 85, overall: '글이 더 좋아졌
   rec('학급 id가 없으면 표식이 켜지지 않는다(401)', b5.res.code === 401 && b5.sent.length === 0)
   { const src = fs.readFileSync(path.join(root, 'pages/api/ai.js'), 'utf8')
     rec('코드: 표식은 req의 속성에서만 읽는다(req.body·payload에서 읽는 줄이 없다)', /req\.internalBackfill === true && req\.internalSubject/.test(src) && !/body\??\.internalSubject|payload\??\.internalSubject|body\??\.internalBackfill/.test(src) && !/const \{[^}]*internalSubject[^}]*\} = req\.body/.test(src))
-    rec('코드: 표식을 쓰는 곳은 서버 경로 한 곳(grade-pending)', (() => { const hits = []; const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.js$/.test(f.name) && /internalSubject/.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(root, p).replace(/\\/g, '/')) } }; ['pages', 'components', 'lib'].forEach(d => walk(path.join(root, d))); return hits.sort().join(',') === 'pages/api/ai.js,pages/api/grade-pending.js' })()) }
+    rec('코드: 표식을 쓰는 곳은 서버 경로 한 곳(grade-pending)', (() => { const hits = []; const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.js$/.test(f.name) && /internalSubject/.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(root, p).replace(/\\/g, '/')) } }; ['pages', 'components', 'lib'].forEach(d => walk(path.join(root, d))); return hits.sort().join(',') === 'lib/gradePending.server.js,pages/api/ai.js' })()) }
+  // step701: 채점 본체가 lib/gradePending.server.js로 옮겨졌다. 아래 소스 검사는 그 파일을 본다(버튼 경로는 권한 확인 뒤 본체만 부른다).
+  { const routeSrc = fs.readFileSync(path.join(root, 'pages/api/grade-pending.js'), 'utf8')
+    rec('코드(step701): 버튼 경로는 권한 확인 뒤 본체 한 번만 부른다', routeSrc.includes('return res.status(200).json(await gradeWaitingSubmission(admin, sub, classId))') && !/aiHandler|internalSubject/.test(routeSrc)) }
 
   // ── ⑤ 새 경로의 권한과 "대기 글만" ──
   reset(); const p1 = await call(route, postRoute('tok-stu1', 'S2'))
@@ -158,7 +161,7 @@ const ANSWER = { scores: [35, 25, 25], total: 85, overall: '글이 더 좋아졌
     rec('구글이 거절해도 보조 모델로 넘어가지 않는다(메인만)', p7.sent.length >= 1 && p7.sent.every(s => s.model === 'gemini-3.1-flash-lite'), p7.sent.map(s => s.model).join(','))
     rec('실패 응답에 "글 먼저 저장" 표식(defer)을 싣지 않는다', p7.res.body.defer === undefined)
     rec('실패 기록은 그 학생·그 반으로 남는다(관리자 것이 아니다)', p7.db.error_logs.some(l => l.user_id === 'stu1' && l.class_id === 'C1' && l.role === 'student') && !p7.db.error_logs.some(l => l.user_id === 'adm')) }
-  { const src = fs.readFileSync(path.join(root, 'pages/api/grade-pending.js'), 'utf8')
+  { const src = fs.readFileSync(path.join(root, 'lib/gradePending.server.js'), 'utf8')
     rec('코드: 상한은 자동 채점과 같은 함수·같은 값', /underClassCap\(count\)/.test(src) && /CLASS_CAP_WINDOW_MS/.test(src) && /isClaimable\(sub\.grade_claimed_at/.test(src))
     rec('코드: 저장은 대기 글일 때만(조건부)', /\.update\(fields\)\.eq\('id', sub\.id\)\.in\('grade_status', WAITING\)/.test(src))
     rec('코드: 응답에 본문·열쇠를 싣지 않는다', !/essay_text[^,\n]*\}\)\s*$/m.test(src) && !/json\([^)]*apiKey/.test(src)) }
@@ -167,6 +170,88 @@ const ANSWER = { scores: [35, 25, 25], total: 85, overall: '글이 더 좋아졌
     rec('버튼: 화면은 글 본문을 받지 않는다', /select\('id, user_id, topic_id, created_at'\)/.test(comp) && !/essay_text|select\('\*'\)/.test(comp))
     rec('버튼: 시험 반은 따로 세어 따로 보여 준다', /testOnly \? TEST_CLASS_ID : classId/.test(comp) && /`시험 반 \$\{count\}편 채점하기`/.test(comp) && /<PendingGradeBatch compact testOnly \/>/.test(fs.readFileSync(path.join(root, 'components/OpsReportCard.js'), 'utf8'))) }
   // (step696 커밋 때는 여기서 "자동 채점·프롬프트·맞춤법 규칙·저장 필드·학생 화면이 BASE 뒤로 안 바뀜"도 봤다. 다른 세션의 커밋이 들어오면 늘 깨지는 검사라 뺐다. 그 사실은 커밋 때 git show --stat으로 확인한다.)
+
+  // ── ⑥ step701: 서버가 알아서 채점하는 회차 ──
+  {
+    mute(true)
+    const sweep = await imp(path.join(root, 'lib/gradeSweep.server.js'))
+    const kick = await imp(path.join(root, 'lib/gradeSweepKick.server.js'))
+    const sweepRoute = (await imp(path.join(root, 'pages/api/grade-sweep.js'))).default
+    const { createClient } = await imp(path.join(__dirname, 'gate-stubs', 'supabase.mjs'))
+    mute(false)
+    const admin = createClient()
+    const TEST_CLASS = 'f0b64c29-1ec2-45a0-aa20-887b74c991b3'
+    const run = async (opts) => { mute(true); try { return await sweep.runGradeSweep(admin, opts) } finally { mute(false) } }
+    const NOW = Date.parse('2026-12-08T04:20:00.000Z')
+
+    reset(); const r1 = await run({ trigger: 'backfill', nowMs: NOW })
+    { const g = globalThis.__gate, s2 = g.db.submissions.find(s => s.id === 'S2'), f1 = g.db.submissions.find(s => s.id === 'F1'), row = (g.db.grade_sweeps || [])[0]
+      rec('자동 채점: 대기 글 2편(수정본·첫 글)을 오래된 것부터 채점한다', r1.ok === true && r1.state === 'done' && r1.graded === 2 && s2.grade_status === 'done' && f1.grade_status === 'done' && s2.total_score === 85, JSON.stringify(r1))
+      rec('자동 채점: 구글에 보낸 글자가 학생이 직접 낸 길과 같다(수정본 1번 + 첫 글 2번)', g.sent.length === 3 && sig(g.sent.slice(0, 1)) === sig(oldRw.sent) && sig(g.sent.slice(1)) === sig(oldFi.sent), `n=${g.sent.length}`)
+      rec('자동 채점: 메인 모델만, 재평가 표시·이전 점수 백업 없음', g.sent.every(s => s.model === 'gemini-3.1-flash-lite') && s2.re_graded_at === undefined && s2.previous_total_score === undefined && f1.re_graded_at === undefined)
+      rec('자동 채점: 이미 점수가 있는 글은 건드리지 않는다', g.db.submissions.find(s => s.id === 'S1').total_score === 70 && !g.writes.some(w => w.table === 'submissions' && (w.ids || []).includes('S1')))
+      rec('자동 채점: 학생 알림 2건(버튼과 같은 문구)', g.db.notifications.length === 2 && g.db.notifications.every(n => n.title === '✅ 기다리던 점수가 나왔어요' && n.recipient_id === 'stu1'))
+      rec('자동 채점: 회차 기록 1줄(분·깨운 곳·편수·끝난 시각)', row && row.minute === '2026-12-08T04:20' && row.trigger === 'backfill' && row.waiting === 2 && row.graded === 2 && row.graded_test === 0 && row.state === 'done' && !!row.finished_at && !('essay_text' in row) && !('user_id' in row), JSON.stringify(row))
+      const r2 = await run({ trigger: 'version', nowMs: NOW + 30000 })
+      rec('자동 채점: 같은 분에 두 번째 회차는 물러난다(전체 1분 1회)', r2.skipped === 'empty' || r2.skipped === 'throttled') }
+
+    reset(); { const first = await run({ trigger: 'attempt', nowMs: NOW }); const g = globalThis.__gate
+      g.db.submissions.find(s => s.id === 'S2').grade_status = 'pending'; g.sent.length = 0
+      const again = await run({ trigger: 'attempt', nowMs: NOW + 20000 })
+      rec('자동 채점: 대기 글이 있어도 같은 분이면 채점하지 않는다', first.ok === true && again.skipped === 'throttled' && g.sent.length === 0 && g.db.grade_sweeps.length === 1, JSON.stringify(again))
+      const next = await run({ trigger: 'attempt', nowMs: NOW + 61000 })
+      rec('자동 채점: 다음 분에는 다시 돈다', next.ok === true && next.graded === 1 && g.db.grade_sweeps.length === 2, JSON.stringify(next)) }
+
+    reset(); globalThis.__gate.noSweepTable = true
+    { const r = await run({ trigger: 'cron', nowMs: NOW }); const g = globalThis.__gate
+      rec('자동 채점: 표가 없으면 아무것도 하지 않는다(구글 호출·쓰기 없음)', r.skipped === 'no_table' && g.sent.length === 0 && g.writes.length === 0 && g.db.submissions.find(s => s.id === 'S2').grade_status === 'pending', JSON.stringify(r)) }
+
+    reset(); globalThis.__gate.db.submissions.forEach(s => { if (s.grade_status === 'pending') s.grade_status = 'done' })
+    { const r = await run({ trigger: 'version', nowMs: NOW }); const g = globalThis.__gate
+      rec('자동 채점: 대기 글이 없으면 회차 기록도 남기지 않는다', r.skipped === 'empty' && g.sent.length === 0 && g.writes.length === 0 && !(g.db.grade_sweeps || []).length) }
+
+    reset(); globalThis.__gate.fail = '[GoogleGenerativeAI Error]: Error fetching from https://generativelanguage.googleapis.com/: [503 Service Unavailable] The model is overloaded.'
+    { const r = await run({ trigger: 'backfill', nowMs: NOW }); const g = globalThis.__gate
+      rec('자동 채점: 구글 거절이 2번 이어지면 그 회차를 멈추고 글은 대기 그대로', r.ok === true && r.state === 'busy' && r.graded === 0 && r.left === 2 && g.db.submissions.filter(s => s.grade_status === 'pending').length === 2 && g.db.grade_sweeps[0].state === 'busy', JSON.stringify(r))
+      rec('자동 채점: 거절돼도 보조 모델로 넘어가지 않는다', g.sent.length >= 1 && g.sent.every(s => s.model === 'gemini-3.1-flash-lite')) }
+
+    reset(); { const g = globalThis.__gate
+      g.db.profiles.push({ id: 'stuT', role: 'student', class_id: TEST_CLASS }); g.db.classes.push({ id: TEST_CLASS, teacher_id: 'adm', grade: 5, api_key: null }); g.db.class_secrets.push({ class_id: TEST_CLASS, api_key: 'KEY-T' })
+      g.db.submissions.push(waiting({ id: 'TS', user_id: 'stuT', topic_id: 'T2', topic_title: '기억에 남는 일', topic_description: '기억에 남는 일을 써 보세요.', attempt: 1, essay_text: FIRST, created_at: '2026-12-08T03:40:00.000Z' }))
+      const r = await run({ trigger: 'version', nowMs: NOW })
+      rec('자동 채점: 시험 반 글도 채점하되 편수는 따로 센다', r.graded === 2 && r.gradedTest === 1 && g.db.submissions.find(s => s.id === 'TS').grade_status === 'done' && g.db.grade_sweeps[0].graded === 2 && g.db.grade_sweeps[0].graded_test === 1, JSON.stringify(r)) }
+
+    // 보호된 경로
+    process.env.CRON_SECRET = 'gate-secret'
+    reset(); const s1 = await call(sweepRoute, { method: 'POST', headers: {}, body: { secret: 'gate-secret' } })
+    rec('경로: 비밀 값이 없으면 401, 본문에 넣어도 소용없다(구글 호출·쓰기 없음)', s1.res.code === 401 && s1.sent.length === 0 && s1.writes.length === 0)
+    reset(); const s2 = await call(sweepRoute, { method: 'POST', headers: { authorization: 'Bearer wrong' } })
+    rec('경로: 비밀 값이 틀리면 401', s2.res.code === 401 && s2.sent.length === 0 && s2.writes.length === 0)
+    reset(); const s3 = await call(sweepRoute, { method: 'GET', headers: { authorization: 'Bearer gate-secret' } })
+    rec('경로: POST만 받는다', s3.res.code === 405 && s3.sent.length === 0)
+    reset(); const s4 = await call(sweepRoute, { method: 'POST', headers: { authorization: 'Bearer gate-secret', 'x-sweep-trigger': '아무 글자' } })
+    rec('경로: 비밀 값이 맞으면 돌고, 모르는 깨운 곳 이름은 manual로 적는다. 응답은 편수뿐', s4.res.code === 200 && s4.res.body.graded === 2 && s4.db.grade_sweeps[0].trigger === 'manual' && !/essay|user_id|class/i.test(JSON.stringify(s4.res.body)), JSON.stringify(s4.res.body))
+    delete process.env.CRON_SECRET
+    reset(); const s5 = await call(sweepRoute, { method: 'POST', headers: { authorization: 'Bearer undefined' } })
+    rec('경로: 서버에 비밀 값이 없으면 무조건 거부(500)', s5.res.code === 500 && s5.sent.length === 0)
+
+    // 깨우기
+    const realFetch = globalThis.fetch
+    const calls = []
+    globalThis.fetch = async (url, opts) => { calls.push({ url, opts }); return { ok: true } }
+    try {
+      delete process.env.GRADE_SWEEP_BASE_URL; delete process.env.VERCEL_PROJECT_PRODUCTION_URL; process.env.CRON_SECRET = 'gate-secret'
+      rec('깨우기: 운영 주소가 없으면(로컬) 보내지 않는다', kick.sweepKickPromise('version') === null && calls.length === 0)
+      process.env.VERCEL_PROJECT_PRODUCTION_URL = 'example.invalid'; delete process.env.CRON_SECRET
+      rec('깨우기: 비밀 값이 없으면 보내지 않는다', kick.sweepKickPromise('version') === null && calls.length === 0)
+      process.env.CRON_SECRET = 'gate-secret'
+      const p = kick.sweepKickPromise('backfill'); await p
+      rec('깨우기: 운영 주소의 보호된 경로로 POST 1번, 비밀 값과 깨운 곳 이름만 싣는다(본문 없음)', calls.length === 1 && calls[0].url === 'https://example.invalid/api/grade-sweep' && calls[0].opts.method === 'POST' && calls[0].opts.headers.authorization === 'Bearer gate-secret' && calls[0].opts.headers['x-sweep-trigger'] === 'backfill' && calls[0].opts.body === undefined, JSON.stringify(calls[0] && calls[0].url))
+      rec('깨우기: 같은 서버 인스턴스에서는 1분 안에 다시 보내지 않는다', kick.sweepKickPromise('attempt') === null && kick.kickGradeSweep('version') === false && calls.length === 1)
+    } finally { globalThis.fetch = realFetch; delete process.env.CRON_SECRET; delete process.env.VERCEL_PROJECT_PRODUCTION_URL }
+    { const k = fs.readFileSync(path.join(root, 'lib/gradeSweepKick.server.js'), 'utf8')
+      rec('깨우기 코드: 요청의 Host 값을 쓰지 않는다', !/req\b|headers\.host|x-forwarded/.test(k.replace(/^\/\/.*$/gm, ''))) }
+  }
 
   try { fs.rmSync(tmpDir, { recursive: true, force: true }) } catch (_) {}
   let fail = 0

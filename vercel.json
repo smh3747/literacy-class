@@ -12,6 +12,10 @@
     {
       "path": "/api/cron-ops-report",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron-grade-sweep",
+      "schedule": "0 19 * * *"
     }
   ]
 }

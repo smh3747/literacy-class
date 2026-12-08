@@ -12,6 +12,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { ATTEMPT_JOIN_MS, segmentFields, clientSegmentFields } from '../../lib/gradingTiming'
 import { waitUntil } from '@vercel/functions'
+import { kickGradeSweep } from '../../lib/gradeSweepKick.server'   // step701: 바로 채점된 제출은 "구글이 된다"는 신호
 import { runOpsAlertCheck } from '../../lib/opsAlert.server'   // step688: 운영 즉시 알림 검사(응답과 따로, 실패는 삼킴)
 import { runAiProbe } from '../../lib/aiProbe.server'           // step693: 다른 AI 확인(응답과 따로, 실패는 삼킴, 전체 5분에 1회)
 import { PROBE_PATH } from '../../lib/aiProbe'
@@ -86,6 +87,9 @@ export default async function handler(req, res) {
         try { waitUntil(p) } catch (_) {}
       } catch (_) {}
     }
+    // step701: 점수가 바로 나온 제출이면 남은 대기 글을 서버가 채점하게 깨운다. 응답을 기다리게 하지 않고, 던지지 않는다.
+    //   점수 없이 끝난 경로(받아 둠·안전 필터)는 깨우지 않는다. 같은 서버 인스턴스 1분 1회, 전체 1분 1회 제한이 따로 있다.
+    if (path && path !== PROBE_PATH && path !== 'safety_blocked') kickGradeSweep('attempt')
     if (!open) return res.status(200).json({ ok: false, skipped: 'no_open_row' })
     const waitMs = Math.max(0, now.getTime() - new Date(open.started_at).getTime())
     const base = {
