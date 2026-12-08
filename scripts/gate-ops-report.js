@@ -330,18 +330,27 @@ const DAYS = [
   rec('보고에 학생 id·시험 반 id가 들어가지 않는다', !/"(a1|a2|b1|c1|d1|x1)"/.test(JSON.stringify(rep)) && !JSON.stringify(rep).includes(T))
 
   // ── ④ 즉시 알림 ──
-  const kinds = (c) => O.alertKindsOf({ gradeErrors: 0, gradeErrorsMaxClass: 0, deferred: 0, open: 0, openMaxClass: 0, ...c }).map(k => k.kind)
-  eq('알림 없음(평소: 오류 3건·못 받음 2건)', kinds({ gradeErrors: 3, gradeErrorsMaxClass: 3, open: 2, openMaxClass: 2 }), [])
-  eq('채점 실패: 10분에 10건', kinds({ gradeErrors: 10, gradeErrorsMaxClass: 2 }), ['grade_fail'])
-  eq('채점 실패: 한 학급 5건', kinds({ gradeErrors: 5, gradeErrorsMaxClass: 5 }), ['grade_fail'])
+  const kinds = (c) => O.alertKindsOf({ gradeErrors: 0, gradeErrorsMaxClass: 0, deferred: 0, open: 0, openMaxClass: 0, stale: 0, ...c }).map(k => k.kind)
+  // step695: 채점 실패 경보는 학생이 눌렀을 때 실패만(10분에 5번 또는 한 반 3번)
+  eq('알림 없음(평소: 눌렀을 때 실패 4건·한 반 2건, 못 받음 2건, 대기 4편)', kinds({ gradeErrors: 4, gradeErrorsMaxClass: 2, open: 2, openMaxClass: 2, stale: 4 }), [])
+  eq('채점 실패: 10분에 5건', kinds({ gradeErrors: 5, gradeErrorsMaxClass: 2 }), ['grade_fail'])
+  eq('채점 실패: 한 학급 3건', kinds({ gradeErrors: 3, gradeErrorsMaxClass: 3 }), ['grade_fail'])
+  eq('경보 기준 값(step695)', O.ALERT_RULES, { grade_fail: { total: 5, perClass: 3 }, deferred: { total: 5 }, no_result: { total: 5, perClass: 3 }, stale: { total: 5 } })
+  eq('15분 넘게 기다리는 글 5편', kinds({ stale: 5 }), ['stale'])
+  { const a = O.alertKindsOf({ stale: 15 })[0]
+    eq('대기 글 경보 제목과 본문', [a.title, a.body], ['🚨 경보: 점수를 오래 기다리는 글이 있어요', '점수를 15분 넘게 기다리는 글이 지금 15편이에요. 운영 보고의 [지금 채점하기]로 채점할 수 있어요.']) }
+  eq('채점 실패 경보 본문', O.alertKindsOf({ gradeErrors: 7, gradeErrorsMaxClass: 4 })[0].body, '최근 10분 동안 학생이 제출을 눌렀을 때 채점 실패가 7번 있었어요. 한 반에서 가장 많이 4번이에요.')
   eq('보류 저장 5건', kinds({ deferred: 5 }), ['deferred'])
   eq('결과 못 받음 한 학급 3건', kinds({ open: 3, openMaxClass: 3 }), ['no_result'])
-  eq('세 종류 동시', kinds({ gradeErrors: 20, deferred: 9, open: 7 }), ['grade_fail', 'deferred', 'no_result'])
-  rec('알림 제목은 종류마다 고정(30분 중복 판정 키)', new Set(Object.values(O.ALERT_TITLES)).size === 3 && Object.values(O.ALERT_TITLES).every(t => t.startsWith(O.ALERT_TITLE_PREFIX)))
+  eq('네 종류 동시', kinds({ gradeErrors: 20, deferred: 9, open: 7, stale: 6 }), ['grade_fail', 'deferred', 'no_result', 'stale'])
+  rec('알림 제목은 종류마다 고정(30분 중복 판정 키)', new Set(Object.values(O.ALERT_TITLES)).size === 4 && Object.values(O.ALERT_TITLES).every(t => t.startsWith(O.ALERT_TITLE_PREFIX)))
   eq('같은 종류 30분에 1회', [O.alertCooldownOk(null, 1e9), O.alertCooldownOk(1e9 - 29 * 60000, 1e9), O.alertCooldownOk(1e9 - 30 * 60000, 1e9)], [true, false, true])
 
   // ── ⑤ 코드 배선 ──
   const srv = read('lib/opsReport.server.js'), alertSrv = read('lib/opsAlert.server.js'), ga = read('pages/api/grading-attempt.js')
+  rec('경보 검사: 자동 재시도 실패를 빼고 센다(splitGradeFailures)', /const failKinds = splitGradeFailures\(gradeLogsAll, attRes\.data \|\| \[\], allDefs\)/.test(alertSrv) && /gradeLogsAll\.filter\(\(_, i\) => failKinds\[i\] !== 'auto'\)/.test(alertSrv))
+  rec('경보 검사: 15분 넘은 대기 글은 시험 반을 빼고 센다', /eq\('grade_status', 'pending'\)[\s\S]*STALE_PENDING_MS/.test(alertSrv) && /stale = staleRows\.filter\(r => !isTestClass/.test(alertSrv))
+  rec('경보 검사: 자동 재시도 실패 때도 부른다(grade-backfill)', /runOpsAlertCheck\(admin\)/.test(read('pages/api/grade-backfill.js')))
   const cron = read('pages/api/cron-ops-report.js'), api = read('pages/api/admin-ops-report.js'), card = read('components/OpsReportCard.js')
   const selects = [...(srv + alertSrv).matchAll(/\.select\('([^']*)'/g)].map(x => x[1]).join(' | ')
   rec('서버가 읽는 컬럼에 글 본문·실명·쪽지·의견 본문이 없다', !/essay_text|realname|nickname|username|\bbody\b|\bcontent\b|feedback_|reply_text|\*/.test(selects), selects)
