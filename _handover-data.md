@@ -645,7 +645,10 @@ export const GRAMMAR_NOTICE_TEACHER =
 - **모델 점검(12/8, 구글 공식 문서 조회)**: 코드가 부르는 모델은 `gemini-3.1-flash-lite`(메인)와 `gemini-3-flash-preview` 둘뿐. 12/1에 정리된 모델(`gemini-2.5-pro`·`gemini-2.5-flash`)을 부르는 곳은 없다. **`gemini-3.1-flash-lite`는 지원 종료 예정일이 2027-05-07(가장 이른 날짜, 대체 `gemini-3.5-flash-lite`)**. `gemini-3-flash-preview`는 종료일 미정(대체 `gemini-3.6-flash`). `gemini-3.5-flash-lite`는 종료일 없음. 5월 전에 메인 교체 시험이 필요하다(3.5 Lite는 step599 맞춤법 전용 검사에서 탈락한 모델).
 - **게이트**: gate-pending-batch 49 신설(총 27종), gate-ops-report 200 그대로. build 통과. **실제 브라우저 시연 없음.**
 - **계획만 유지**: (가) 화면이 꺼져도 서버가 채점(선행: 학생 토큰 없이 채점하도록 채점 본체 추출, 크론은 `vercel.json`에 하루 1번짜리뿐), (나) 메인 거절 시 조언 먼저.
-- **다음 번호 = 694.**
+- **694(12/8, 판정 기준 재조정. 로컬 커밋, push는 사용자가 "push 해 줘" 할 때)**: `OPS_RULES.gradeErrors`는 "학생이 눌렀을 때 실패"만 센다(노랑 10 → 5, 빨강 60 또는 한 반 30 그대로). `deferred`는 빨강 30 → 15, 한 반 15 → 10(노랑 5 그대로). "서버가 대신 다시 시도하다 실패"는 판정에서 뺐다. `judgeInputsOf`는 `gradeErrorsPress ?? gradeErrors`(가르기 전 보고는 합계). 사유 문장 "학생이 제출을 눌렀을 때 채점 실패가 N번 있었고, …". 색 표시는 "학생이 눌렀을 때 실패" 줄로 옮김. **저장된 43행(10/26~12/8)에 대 보면 10/27 하루만 초록 → 노랑**(채점 실패 7번·한 반 5번). 11/9~12/8 30일은 그대로. DB의 10/27 저장 판정은 초록 그대로라 카드 색(저장 값)과 사유(다시 계산)가 그날만 어긋난다. 고치려면 `update ops_reports set verdict = 'yellow' where report_date = '2026-10-27';`(사용자 결정). 게이트 gate-ops-report 200 → 206. **즉시 경보 기준(`ALERT_RULES`)은 그대로, 제안만**: 10분 채점 실패 10번·한 반 5번을 눌렀을 때 실패만 세게 바꾸는 안.
+- **체크리스트 추가(12/8)**: **메인 모델 `gemini-3.1-flash-lite` 지원 종료 예정 2027-05-07.** 그 전에 교체 시험이 필요하다. 후보 3.5 Flash Lite는 점수가 평균 6점 후했고 맞춤법 검사에서 탈락한 모델이다(step599). 프롬프트 조정이 따르면 `lib/prompts.server.js`(spell 전담)에 걸친다.
+- **계획(구현 금지): 한 번에 채점이 수정본을 평소 방식으로 채점하게 하려면** 채점 본체를 학생 토큰 없이 부를 수 있게 빼야 한다. 지금 수정본 채점(`rewriteGrading`)은 `pages/api/ai.js`가 호출자 토큰의 user_id로 바로 앞 글을 찾고(`fetchPrevGrading`) 호출자 학급의 열쇠를 쓴다. 그래서 담임·관리자 토큰으로는 그 학생의 앞 글을 찾지 못한다. (가) 화면이 꺼져도 서버가 채점의 선행 작업과 같은 일이다(`lib/grading.server.js` 추출, 11/19 블록 ①). 12/8 보고 4절에 크기·위험.
+- **다음 번호 = 695.**
 
 **[★11/25 매일 운영 보고서 + 즉시 알림]** (step688. 로컬 커밋, push는 사용자가 "push 해 줘" 할 때)
 - **무엇**: 관리자 화면 맨 위 "📋 오늘 운영 보고" 카드(`components/OpsReportCard.js`). 매일 06:00 UTC 크론(`pages/api/cron-ops-report.js`, Hobby 가정이라 15:00~15:59 KST 사이 실행)이 전날 15:00~당일 15:00 구간을 집계해 `ops_reports`에 날짜당 1행으로 덮어쓴다. 집계·판정·문장·화면 구성은 전부 `lib/opsReport.js`(순수, import 없음), 자료 읽기는 `lib/opsReport.server.js`. 시험 반 6975 제외, 본문·실명 미조회.

@@ -14,7 +14,7 @@ const { pathToFileURL } = require('url')
 
 // [보고 날짜, 기대 판정, 채점오류, 한 학급 최대, 시도 수, 1분 넘음, 95% 대기(ms), 못 받음, 한 학급 최대, 보류, 한 학급 최대, 호출 추정 %]
 const DAYS = [
-  ['2026-10-27', 'green', 7, 5, 0, 0, null, 0, 0, 0, 0, 48],
+  ['2026-10-27', 'yellow', 7, 5, 0, 0, null, 0, 0, 0, 0, 48],   // step694: 채점 실패 노랑 기준 10 → 5로 초록에서 노랑이 된 유일한 날(DB에 저장된 판정은 초록 그대로)
   ['2026-10-28', 'green', 3, 3, 0, 0, null, 0, 0, 0, 0, 48],
   ['2026-10-29', 'green', 0, 0, 2, 0, 8948, 0, 0, 0, 0, 35],
   ['2026-10-30', 'green', 0, 0, 193, 0, 15668, 0, 0, 0, 0, 43],
@@ -57,14 +57,15 @@ const DAYS = [
   const judgeOf = (d) => O.judgeOps({ gradeErrors: d[2], gradeErrorsMaxClass: d[3], attempts: d[4], over60: d[5], p95: d[6], open: d[7], openMaxClass: d[8], deferred: d[9], deferredMaxClass: d[10], stale: null, callsPct: d[11] }).verdict
   for (const d of DAYS) rec(`판정 ${d[0]} → ${d[1]}`, judgeOf(d) === d[1], judgeOf(d))
   eq('빨강인 날은 11/03·11/05·11/10뿐', DAYS.filter(d => judgeOf(d) === 'red').map(d => d[0]), ['2026-11-03', '2026-11-05', '2026-11-10'])
-  eq('노랑인 날은 11/04·11/09뿐', DAYS.filter(d => judgeOf(d) === 'yellow').map(d => d[0]), ['2026-11-04', '2026-11-09'])
+  eq('노랑인 날은 10/27·11/04·11/09뿐', DAYS.filter(d => judgeOf(d) === 'yellow').map(d => d[0]), ['2026-10-27', '2026-11-04', '2026-11-09'])
   const base = { gradeErrors: 0, gradeErrorsMaxClass: 0, attempts: 200, over60: 0, p95: 10000, open: 0, openMaxClass: 0, deferred: 0, deferredMaxClass: 0, stale: 0, callsPct: 20 }
   const v = (x) => O.judgeOps({ ...base, ...x }).verdict
   eq('아무 신호 없음 → 초록', v({}), 'green')
   eq('제출 0건인 날 → 초록(사용량이 적다고 노랑이 되지 않는다)', v({ attempts: 0, p95: null }), 'green')
   eq('제출 1건에 대기 80초 → 초록(표본 30건 미만은 95% 기준을 보지 않는다)', v({ attempts: 1, p95: 80000 }), 'green')
-  eq('채점 오류 9건 → 초록', v({ gradeErrors: 9, gradeErrorsMaxClass: 9 }), 'green')
-  eq('채점 오류 10건 → 노랑', v({ gradeErrors: 10, gradeErrorsMaxClass: 4 }), 'yellow')
+  // step694: 채점 실패 기준은 "학생이 눌렀을 때 실패"만 센다(노랑 10 → 5)
+  eq('눌렀을 때 실패 4건 → 초록', v({ gradeErrors: 4, gradeErrorsMaxClass: 4 }), 'green')
+  eq('눌렀을 때 실패 5건 → 노랑', v({ gradeErrors: 5, gradeErrorsMaxClass: 2 }), 'yellow')
   eq('채점 오류 59건(한 학급 29건) → 노랑', v({ gradeErrors: 59, gradeErrorsMaxClass: 29 }), 'yellow')
   eq('채점 오류 60건 → 빨강', v({ gradeErrors: 60, gradeErrorsMaxClass: 10 }), 'red')
   eq('한 학급 채점 오류 30건 → 빨강', v({ gradeErrors: 30, gradeErrorsMaxClass: 30 }), 'red')
@@ -81,15 +82,24 @@ const DAYS = [
   eq('못 받음 한 학급 5건 → 빨강', v({ open: 5, openMaxClass: 5 }), 'red')
   eq('보류 4건 → 초록', v({ deferred: 4, deferredMaxClass: 4 }), 'green')
   eq('보류 5건 → 노랑', v({ deferred: 5, deferredMaxClass: 2 }), 'yellow')
-  eq('보류 30건 → 빨강', v({ deferred: 30, deferredMaxClass: 5 }), 'red')
-  eq('보류 한 학급 15건 → 빨강', v({ deferred: 15, deferredMaxClass: 15 }), 'red')
+  eq('보류 14건(한 학급 9건) → 노랑', v({ deferred: 14, deferredMaxClass: 9 }), 'yellow')
+  eq('보류 15건 → 빨강', v({ deferred: 15, deferredMaxClass: 5 }), 'red')
+  eq('보류 한 학급 10건 → 빨강', v({ deferred: 10, deferredMaxClass: 10 }), 'red')
+  eq('기준 값(step694)', [O.OPS_RULES.gradeErrors, O.OPS_RULES.deferred], [{ yellow: 5, red: 60, redClass: 30 }, { yellow: 5, red: 15, redClass: 10 }])
+  // 다시 시도 실패는 판정에 넣지 않는다: 12/8 수치(합 183, 눌렀을 때 26·한 반 17, 다시 시도 157)
+  { const m128 = { stability: { gradeErrors: 183, gradeErrorsMaxClass: 123, gradeErrorsPress: 26, gradeErrorsPressMaxClass: 17, gradeErrorsAuto: 157, attempts: 141, over60: 6, p95: 30000, open: 0, openMaxClass: 0, deferred: 0, deferredMaxClass: 0, stalePending: 0, failedGrades: 0 }, resources: {} }
+    const i128 = O.judgeInputsOf(m128)
+    eq('판정 입력은 눌렀을 때 실패만(합 183이 아니라 26·17)', [i128.gradeErrors, i128.gradeErrorsMaxClass], [26, 17])
+    eq('눌렀을 때 26번(한 반 17)만으로는 노랑', O.judgeFromMetrics(m128).reasons.filter(r => r.key === 'gradeErrors').map(r => r.level), ['yellow'])
+    eq('12/8 실제(보류 24편·한 반 16편)는 빨강', O.judgeFromMetrics({ ...m128, stability: { ...m128.stability, deferred: 24, deferredMaxClass: 16 } }).verdict, 'red')
+    eq('가르기 전 보고는 합계로 대신한다', O.judgeInputsOf({ stability: { gradeErrors: 42, gradeErrorsMaxClass: 14 }, resources: {} }).gradeErrors, 42) }
   eq('15분 넘은 대기 1건 → 노랑', v({ stale: 1 }), 'yellow')
   eq('15분 넘은 대기 10건 → 빨강', v({ stale: 10 }), 'red')
   eq('호출 추정 80% → 노랑', v({ callsPct: 80 }), 'yellow')
   eq('호출 추정 100% → 빨강', v({ callsPct: 100 }), 'red')
   eq('지난 날짜(stale·callsPct 없음)는 그 기준을 건너뛴다', v({ stale: null, callsPct: null }), 'green')
   { const r = O.judgeOps({ ...base, gradeErrors: 189, gradeErrorsMaxClass: 158 })
-    rec('사유 문장은 수치만 담는다', r.reasons.length === 1 && r.reasons[0].text === '채점 실패가 189번 있었고, 한 반에서 가장 많이 158번이었어요.', r.reasons[0] && r.reasons[0].text) }
+    rec('사유 문장은 수치만 담는다', r.reasons.length === 1 && r.reasons[0].text === '학생이 제출을 눌렀을 때 채점 실패가 189번 있었고, 한 반에서 가장 많이 158번이었어요.', r.reasons[0] && r.reasons[0].text) }
 
   // ── 날짜 ──
   { const w = O.windowOf('2026-11-25')

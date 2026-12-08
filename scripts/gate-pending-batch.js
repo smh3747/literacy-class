@@ -149,7 +149,6 @@ const { pathToFileURL } = require('url')
   const allText = src('lib/opsReport.js')
   rec('보고 줄 이름 두 개', allText.includes("row('학생이 눌렀을 때 실패'") && allText.includes("row('서버가 대신 다시 시도하다 실패'"))
   rec('다른 AI 줄 문구', allText.includes("row('구글이 바빴던 때 다른 AI는', `${cnt(s.probe.n)}번 중 ${cnt(s.probe.ok)}번 됐어요`"))
-  rec('판정 기준(OPS_RULES)은 그대로', JSON.stringify(ops.OPS_RULES.gradeErrors) === '{"yellow":10,"red":60,"redClass":30}' && JSON.stringify(ops.OPS_RULES.deferred) === '{"yellow":5,"red":30,"redClass":15}')
 
   // ── 학생 화면 문구 ──
   const stu = src('pages/student/index.js')
