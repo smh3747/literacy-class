@@ -75,7 +75,7 @@ const { pathToFileURL } = require('url')
   rec('다시 시도: 같은 회차에 다른 글이 있으면 넣지 않고 새로 불러온다', retry.includes('if (found && !sameEssay(found.essay_text, ctx.essayText))') && retry.includes('await loadTodayTopic(user, ctx.topic.id)'))
   rec('다시 시도: 연타 잠금과 엿보기 차단', retry.includes('if (!saveFail || submittingRef.current) return') && retry.includes('if (!assertWritable()) return') && retry.includes('submittingRef.current = false'))
   rec('수정본 회차 조회: 10초 제한, 넘기면 조회 실패와 같은 길', rw.includes(".is('deleted_at', null), REWRITE_PRECHECK_TIMEOUT_MS))") && rw.includes('} catch (e) { existingSubsErr = e }') && rw.includes('if (existingSubsErr) {'))
-  rec('수정본 회차 조회: 조건 불변', rw.includes(".select('attempt, extra_rewrite_allowed').eq('user_id', user.id).eq('topic_id', todayTopic.id)"))
+  rec('수정본 회차 조회: 조건 불변', rw.includes(".select('attempt, extra_rewrite_allowed, essay_text').eq('user_id', user.id).eq('topic_id', todayTopic.id)"))
   rec('첫 글 제출 전 조회: 조건 불변 + 시간 측정', first.includes(".select('id').eq('user_id', user.id).eq('topic_id', todayTopic.id)") && first.includes('precheckMs = Math.round(performance.now() - tGrade0)'))
   rec('글 먼저 저장(보류)·안전 필터 저장 경로는 손대지 않았다', (home.match(/\}\)\.select\(\)\.single\(\)/g) || []).length === 2)
 

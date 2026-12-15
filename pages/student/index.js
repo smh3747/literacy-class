@@ -39,6 +39,7 @@ import { REPORT_TAGS, REPORT_DETAIL_MAX, REPORT_DAILY_LIMIT, buildReportReason, 
 import { loadSlots, saveSlots, upsertSnapshot, removeSlotsFor, sortForList, previewOf } from '../../lib/draftSlots'   // step651: 게임식 저장 슬롯
 import ImpersonationBanner from '../../components/ImpersonationBanner'
 import StudentHomeFrame from '../../components/StudentHomeFrame'   // step683: 틀 먼저(조회가 끝나기 전 화면)
+import { SAME_ESSAY_BLOCK_TEXT, SAME_ESSAY_ALREADY_TEXT, isSameEssay, sameEssayVerdict } from '../../lib/sameEssayGuard'   // step704: 완전히 같은 글 다시 내기 막기
 import { SAVE_SLOW_MS, SAVE_TIMEOUT_MS, REWRITE_PRECHECK_TIMEOUT_MS, SAVE_TEXT, SAVED_ROW_COLS, mergeSavedRow, sameEssay, saveStageLabel } from '../../lib/saveStage'   // step684: 저장 구간 표시·다시 시도
 import { readHomeTopic, writeHomeTopic, sweepHomeTopic, clearHomeTopic, homeStorage } from '../../lib/homeCache'   // step683: 오늘 주제 카드만 기기에 잠깐 적어 둠
 
@@ -1603,6 +1604,10 @@ export default function StudentHome() {
       return alert(`글이 너무 길어요! (${maxLen}자 이하로 써주세요)\n\n현재 ${rewriteEssay.trim().length}자`)
     }
 
+    // step704: 바로 앞에 낸 글과 글자가 100% 같으면(띄어쓰기·줄바꿈 제외) 막는다. 주제의 변화 필수 설정과 무관.
+    //   한 글자라도 다르면 아래 종전 검사(90%·85%)가 그대로 판정한다.
+    if (isSameEssay(essay, rewriteEssay)) return alert(SAME_ESSAY_BLOCK_TEXT)
+
     // 🆕 step201: 재제출(덮어쓰기 + AI 재채점) 실수 클릭 방지 — 1단계 확인.
     //   취소 시 아무 동작 없음(기존 글·점수 그대로). 확인해야만 아래 재제출 로직 진행.
     if (!confirm('다시 제출하면 지금 쓴 글로 바뀌고, AI가 다시 채점해요.\n제출할까요?')) return
@@ -1665,7 +1670,7 @@ export default function StudentHome() {
     let existingSubs = null, existingSubsErr = null
     try {
       ;({ data: existingSubs, error: existingSubsErr } = await withTimeout(supabase.from('submissions')
-        .select('attempt, extra_rewrite_allowed').eq('user_id', user.id).eq('topic_id', todayTopic.id)
+        .select('attempt, extra_rewrite_allowed, essay_text').eq('user_id', user.id).eq('topic_id', todayTopic.id)
         .is('deleted_at', null), REWRITE_PRECHECK_TIMEOUT_MS))
     } catch (e) { existingSubsErr = e }
     const precheckMs = Math.round(performance.now() - tGrade0)   // step684: 제출 전 조회에 걸린 시간(측정 전용)
@@ -1674,6 +1679,21 @@ export default function StudentHome() {
       submittingRef.current = false
       setRewriting(false)
       return alert('연결이 불안정해서 제출을 잠시 멈췄어요. 잠시 후 다시 눌러주세요.\n📝 쓴 글은 이 기기에 저장돼 있어요.')
+    }
+
+    // step704: 이 주제에서 이미 낸 글과 100% 같으면 AI를 부르기 전에 멈춘다(회차를 쓰지 않는다).
+    //   already = 저장 응답을 못 받고 같은 글을 다시 낸 경우(12/15) → 저장된 그 글의 결과 화면으로 간다. block = 그 밖.
+    const sameVerdict = sameEssayVerdict({ text: rewriteEssay, shownEssay: essay, rows: existingSubs })
+    if (sameVerdict) {
+      submittingRef.current = false
+      setRewriting(false)
+      if (sameVerdict === 'already') {
+        alert(SAME_ESSAY_ALREADY_TEXT)
+        clearSlotsFor(todayTopic.id, 'rewrite')
+        await loadTodayTopic(user, todayTopic.id)
+        return
+      }
+      return alert(SAME_ESSAY_BLOCK_TEXT)
     }
 
     // max_rewrites: 0이면 수정 불가, N이면 attempt=N+1까지 가능
