@@ -26,14 +26,53 @@
 ## 1. 현재 HEAD
 > **[다음 세션 시작 안내 — spell]** (10/15 갱신: spell 622 문체 통일 결정화·623 띄어쓰기 글자 보존 + main 624 styleUnify 표식 — 아래 §1 616~625 블록과 §13 10/8 블록 게이트 현황이 최신. spell 백로그 1건 = 체크리스트 ④ 수정본 무감점 범위에 문법·활용 오류 명시.) spell 백로그 0건, 관찰 모드. **관찰 대상 최신판은 §13 [★spell 갱신 2026-08-24] 블록이 권위**(이 줄의 구판 목록 대체). ✅step560 '문체역행' dropped 기록은 8/21 송림초에서 첫 등장 확인(필터가 실제로 막는 정상 신호 — 이중 방어 검증 완료·종결). 잔여 관찰: step521 종합의견 사유 / '거→것' 재발 / step542 불가능형태 / step550·555·556·559 효과(만점·95점 이상 비율 추이, '완벽'류 소멸) / 섞인 문체 재검출(step577) / 신규 규칙 7종(step575) / '밖에' 소멸(step576). 새 재료 나오면 기존 순환(확인→원류 차단→게이트 편입)대로. **수단 A(미검출 전수조사)는 월 1회 재실행 권장 루틴.**
 > ⚠️ **문체 오교정 방어 변천 요약(step393~409→560)**: 프롬프트 규칙 11(예방)과 koreanRules `isStyleChange`(fail-safe 차단+기록)의 왕복이 있었다. isStyleChange 필터는 step409에서 최종 제거(옳은 통일 지적·맞춤법 교정까지 오차단). 이후 프롬프트 측 방어는 규칙 11 step403판(4원인 차단)+규칙 12(NO_CORRECT_LIST, step443~485 — 반말→존댓말 단정 금지 편입)로 확장. **현재 상태(step560) = 프롬프트 예방에 더해 코드 레벨 결정적 차단이 재도입됨. 단 과거 필터와 달리 문장 단독 판정이 아니라 essay 문체 다수결(countSentenceStyles, 반말 압도일 때만) — 섞인 글 통일 지적·오타 교정은 보존.** 아래 개별 항목은 이력이므로 최신 결론만 볼 거면 이 줄과 §7·§13을 보라.
-- **★step702 (2026-12-15, 12/15 🔴 판독 뒤 판정 기준 + 문서 정정. 로컬 커밋, push는 사용자가 15시 이후 말할 때)**
+- **★step702 (2026-12-15, 12/15 🔴 판독 뒤 판정 기준 + 문서 정정. `daa0d03`, 12/15 오후 703과 함께 push)**
   - **12/15 판독 요지**: 결과를 못 받은 5번은 전부 송림초 5-6, 10:16:53~10:19:18(수업 끝 직전). 그중 4번은 글이 서버에 저장됐는데 응답과 완료 기록이 기기로 못 돌아갔다(`grading_ms`·`grading_path` 빈 행). 1번(sch5601, 챌린지 주제 수정본)만 저장 안 됨. sch5602는 결과를 못 받고 다시 내서 같은 글 95점이 3·4회차로 두 번 저장됐다. 서버 안 채점 시간은 정상, 느린 건 기기↔Supabase 왕복(제출 확인 p95 2.5초·저장 p95 6.1초, 송림 제외 0.62·0.39초). 학생 의견 "인터넷이 안 잡혀요". 같은 시각 다른 반 시도는 0건이라 대조군 없음(앞뒤 도덕초 6-5 정상). 700·701 경로는 이 왕복을 거치지 않는다. 같은 반이 12/10에도 혼자 느렸고 12/14는 정상.
   - **① 판정 기준(표시만)**: `lib/opsReport.js`. 결과 못 받음을 (가) 글이 서버에 저장되지 않음 `openLost`, (나) 저장됐는데 결과가 화면에 못 감 `openSaved`로 가른다(`splitOpenAttempts`: 같은 학생·주제·회차 글이 누른 시각 5초 전 이후에 있으면 저장됨. 학생·주제·회차가 없는 시도는 저장 안 됨으로 본다). 🔴는 (가)만(`OPS_RULES.open` 값 그대로 노랑 5·한 반 3, 빨강 10·한 반 5), (나)는 `OPS_RULES.openSaved` 노랑 5·한 반 3, 빨강 없음. `oneClassNetOf`: 못 받음+1분 넘음이 모두 한 반이고, 앞뒤 30분 그 반 서버 채점 p95 20초 안, 같은 시간 다른 반 시도가 1번 이상이며 모두 1분 안, 그 사이 받아 둔 글 없음 → 사유 끝에 "한 반 인터넷 문제로 보여요."(다른 반이 없으면 붙이지 않는다). 카드 "결과를 못 받은 경우" 아래에 두 줄. 가르기 전 보고는 `openLost` 없음 → 종전 open으로 판정(저장된 보고 판정 불변). 운영 보고 조회에 `topic_id, attempt, server_ms` 추가(`lib/opsReport.server.js`). 즉시 경보(`ALERT_RULES.no_result`)는 그대로.
   - **30일 재연(11/16~12/15, 실제 자료로 buildReport)**: 판정이 바뀐 날은 12/15 하루(🔴 → 🟡: 저장 안 됨 1·저장됨 4·한 반 4, 1분 넘음 4/182, 두 사유 모두 "한 반 인터넷"). 못 받음이 있던 다른 날(11/18·20·23·24·25·27·30, 12/8·9·10)은 저장 안 됨 최대 2(한 반 2), 저장됨 최대 1이라 그대로. 12/15 저장 행은 15시 크론이 옛 코드로 만들면 빨강으로 남는다(새 코드 배포 뒤 다시 만들면 노랑).
   - 게이트 gate-ops-report 213 → 233. 30종 PASS, build 통과.
   - **② 701 실측 대기**: 사용자가 15시 이후 시험 반으로 확인(시험 학생 첫 글 → 수정본 `#보류시험` → 탭 닫기 → 버튼 없이 6분). 알리면 `grade_sweeps`(trigger·state·started_at·finished_at·graded_test)와 그 글 상태를 조회하고 "깨운 쪽이 10초 뒤 놓아도 끝까지 도는가"를 판정한다.
   - **③ 옛 방식 2편 종결(사용자 결정 12/15)**: `86ee1cc8-0ed5-4e49-b5c8-47030d995802`(87점)·`e6a97ac0-c8c5-4853-aa29-67126ed6b5b4`(86점)은 다시 채점하지 않는다. 백업 파일은 보관.
-  - **④ 계획만(구현 금지)**: "제출을 누르면 서버가 글을 먼저 저장하고 같은 요청에서 채점까지". plan mode로 따로 제출.
+  - **④ 계획만(구현 금지)**: "제출을 누르면 서버가 글을 먼저 저장하고 같은 요청에서 채점까지". **방향 승인(12/15). 착수는 701 실측 결과를 본 뒤 사용자가 다시 승인할 때.** 요지는 바로 아래 [★제출 구조 계획] 블록(원본 계획 파일은 사무실 PC `C:\Users\user\.claude\plans\wise-toasting-harbor-…md`에만 있어 여기가 원본).
+- **[★제출 구조 계획 — 서버가 먼저 저장하고 같은 요청에서 채점 (12/15 방향 승인, 구현 전)]**
+  - **피해 크기(11/16~12/15 운영 반, SELECT)**:
+    - 글이 저장되지 않은 경우 **11번**. 나중에 같은 학생이 다시 내서 기록이 생긴 경우 **0번**, 끝내 없음 **11번**.
+      - 그중 첫 글 **8번은 지금도 담임 화면에 미제출로 남아 있다**: 11/20 인천산곡 6-3 hcsgc6310, 11/23 송림 5-6 sch5604, 11/24·11/25 송림 sch5606(2번), 11/27 영화초 4-1 hhc4110, 12/8·12/9·12/10 인천산곡 6-3 hcsgc6317·6316·6313.
+      - 수정본 3번은 앞 회차만 남음: 11/25 언주초 6-5 shhjc6556, 12/8 인천산곡 hcsgc6305, 12/15 송림 sch5601.
+      - 인천산곡 6-3의 4번이 모두 08:46~08:59(1교시 전)인 점이 눈에 띈다(원인 미조사).
+    - 같은 학생·주제에 **같은 글이 두 번 이상 저장된 중복 행 19개, 전부 회차를 잡아먹었다**(같은 회차 중복 0).
+      - 이 가운데 **앞 글 결과를 못 받고 다시 낸 것은 1개(12/15 sch5602 3→4회차)**뿐이다.
+      - **18개는 앞 글 결과를 받은 뒤 같은 글을 그대로 다시 낸 것**이다(간격 13초~하루, 송림 5-6이 14개). 점수는 대부분 같고, 99→100처럼 오른 것이 3번.
+      - 즉 네트워크 중복은 드물다. "고치지 않고 다시 내기"가 회차를 먹는 것은 다른 문제다(제품 결정 대상, 이번 계획 밖).
+  - **왕복**: 지금 첫 글은 기다리는 왕복 3(제출 전 확인 SELECT, /api/ai, insert)과 기다리지 않는 3(시도 start, done, grading_ms). 수정본은 이전 글 is_final update가 더해져 기다리는 왕복 4. 바꾼 뒤에는 `POST /api/submit-essay` 1번(토큰 → 확인·회차 → 시도 start → **점수 없는 행 먼저 insert** → 채점 → 같은 행 update → 수정본이면 is_final)과 done 신호 1번(grading_ms 합침, 702 "저장됐지만 결과 못 감"을 계속 재는 용도).
+  - **재사용**:
+    - 671 `pendingRowFields`(grade_reason 비움, `grade_claimed_at=now`, `grade_tries=0` = "채점 중" 표식).
+    - 696 `req.internalSubject`(before = 새 행 created_at) + 새 표식 `req.internalSubmit`(시험 반 #보류시험·보류 사유 계산을 살림. 본문으로 못 켬).
+    - 701 본체에서 "채점 → 보정 → 조건부 저장"을 `gradeClaimedRow(admin, sub, classId, { notify, internalSubmit })`로 추출(선점·학급 상한은 기존 함수에 그대로).
+    - 학급 상한 조회 2곳에 `.gte('grade_tries', 1)`(제출 경로의 채점 중 행이 상한을 막지 않게).
+    - 치명 오류(열쇠·잔액·로그인)는 방금 넣은 행을 지우고 종전 오류. 안전 필터는 같은 행을 `blockedRowFields`로 바꾸고 담임 알림은 서버가 보냄.
+  - **중복 방지 submitKey**: [제출] 때 `crypto.randomUUID()`. 기기에 `{topicId, phase, 글 해시}`와 함께 두고 같은 글로 다시 누르면 같은 번호를 쓴다(677 자동 재전송, 새로 고침, 다른 탭 포함). 서버는 유일 인덱스에 걸리면 그 행을 돌려준다(done이면 AI 0번, pending이면 노란 카드). 결과를 화면에 보인 뒤에는 번호를 버리므로 위 18개 같은 "같은 글 다시 내기"는 막지 않는다. 회차 계산은 순수 함수 `nextAttemptOf`로 빼서 옛 길과 공유. SQL 초안: `alter table submissions add column if not exists submit_key uuid; create unique index if not exists submissions_submit_key_uniq on submissions (submit_key) where submit_key is not null;`. (user_id, topic_id, attempt) 유일 제약은 보류.
+  - **다시 들어올 때**: 결과 복원은 지금도 된다(`loadTodayTopic`가 마지막 행을 보임). 더할 것은 ① 저장된 행과 글자가 같은 기기 슬롯 정리 + submitKey 삭제 ② 응답을 네트워크 오류로 못 받았으면 같은 번호로 `action:'status'` 한 번 물어 결과나 노란 카드를 바로 보이기.
+  - **(a) "✅ 기다리던 점수가 나왔어요" 알림**: 지금 이 알림을 넣는 곳은 2곳이다. `lib/gradePending.server.js`(버튼·701 회차)와 `pages/api/grade-backfill.js`(학생 화면 폴링). 추출한 `gradeClaimedRow`는 알림을 넣지 않고 `{ saved }`만 돌려준다. 알림은 부르는 쪽이 정한다: `gradeWaitingSubmission`(버튼·회차)은 종전처럼 저장 성공 때 알림, 제출 경로는 알림 없음. 그래서 같은 요청에서 바로 채점된 글에는 알림이 안 가고, 요청이 끊기거나 보류돼 701·버튼·학생 화면이 나중에 채운 글에만 간다. 게이트: 제출 경로 정상 채점 → notifications insert 0건, 보류 → 회차 채점 → 1건.
+  - **(b) 교사 목록에서 숨기는 기준 = 90초(`CLAIM_MS`와 같은 값)**: 근거는 30일 서버 채점 시간 3,368건(p50 5.0초, p95 13.2초, p99 28.2초, 최대 60.4초, 90초 넘음 0). `isGradingNow(sub, now)` = pending이면서 사유 없고 시도 0이며 `grade_claimed_at`이 90초 안. 90초가 지나면 이 함수가 거짓이 되어 **그대로 "⏳ 채점 대기"로 보인다**(종전 표시 코드 그대로). 같은 시각 선점도 풀려 701·버튼이 잡을 수 있다. 요청이 90초 넘게 살아 있다가 늦게 저장하면 조건부 저장(대기일 때만)이라 둘 중 하나만 저장된다.
+  - **(c) 같은 요청 안에서 기다리는 시간과 학생 화면**: 채점 호출 규칙은 지금 `lib/congestionPolicy.js` 그대로다.
+    - 구글이 거절하지 않으면 한 번에 최대 60초(예산 없음).
+    - 거절(503·분당 429)을 한 번이라도 받으면 그때부터 합계 30초, 메인 단건 15초, 503은 2·4·6초 간격 재시도, 429는 다음 모델.
+    - 그 안에 안 되면 보류 사유가 붙는다.
+    - 보류 사유면 행은 이미 저장돼 있으니 사유만 채우고 `status:'pending'`을 돌려준다. **학생 화면은 지금 보류 카드와 같다**("⏳ 글은 잘 냈어요" + "구글 AI 서버가 지금 많이 바빠요. 글은 잘 저장됐어요. 점수가 나오게 다온클래스가 계속 챙기고 있어요." + GradePendingBadge 폴링).
+    - 기다리는 동안 문구도 같다(0~6초 맞춤법 확인, 6초 글 평가, 15초부터 "⏳ 채점 중이에요. 조금만 기다려 주세요").
+    - 다른 점은 하나다. 지금은 보류 뒤 학생 기기가 insert를 해야 해서 그게 실패하면 오류 창이 떴다. 바꾼 뒤에는 그 실패가 없다.
+    - `GRADE_DEFER_OFF`로 보류를 끈 반은 종전처럼 오류 창(행은 지움).
+  - **(d) 되돌리기(사용자가 Vercel 화면에서)**:
+    1. Vercel 대시보드 → 이 프로젝트 → 위쪽 **Settings** 탭 → 왼쪽 **Environment Variables**.
+    2. 이름 `NEXT_PUBLIC_SUBMIT_SERVER`, 값 `off`, 환경은 **Production** 체크 → **Save**. 이미 있으면 그 줄 오른쪽 **⋯ → Edit**에서 값만 `off`.
+    3. 위쪽 **Deployments** 탭 → 맨 위 Production 배포 줄 오른쪽 **⋯ → Redeploy** → 창에서 **Redeploy**.
+    4. 2~3분 뒤 그 배포가 **Ready**가 되면 학생 화면은 옛 길로 제출한다. 이 이름은 화면 코드에 빌드 때 박히므로 Redeploy가 꼭 필요하다(저장만으로는 안 바뀜).
+    5. 다시 켜려면 값을 `test`(시험 반만)·`all`·학급 id 쉼표 목록으로 바꾸고 똑같이 Redeploy.
+    - submit_key 칸·인덱스는 남겨도 무해.
+  - **불변 고정**: 프롬프트·모델 설정·열쇠(gate-grade-internal에 제출 경로 글자 비교 묶음), 회차·수정 횟수(`nextAttemptOf` 표), 맞춤법 전용 검사 칸(`strict_status`·`strict_at`), 점수 역전 기록(ai.js 그대로), 조언 이행 계약(rewriteGrading 그대로), 저장 칸 목록.
+  - **단계**: 0단계 SQL 적용·701 실측·중복 건수 확인 → 1단계 시험 반(`NEXT_PUBLIC_SUBMIT_SERVER` 기본 test) 시연 4종(정상 첫 글·수정본, #보류시험, 제출 직후 탭 닫기 → 다시 열기, 오프라인 뒤 같은 글 다시 제출 → 행 1개) → 2단계 본인 반 하루 → 3단계 all.
+  - **크기·위험**: 큰 작업, step 4~5개. 새 파일 `pages/api/submit-essay.js`·`lib/submitServer.js`·gate-submit-server. 고칠 곳 ai.js(표식 1개), gradePending.server.js(추출), grade-backfill.js(상한 1줄), grading-attempt.js(done에 grading_ms), student/index.js(두 제출 함수 분기, 다시 들어올 때 슬롯 정리), 교사·관리자 3~4쪽(select·필터). **spell 전담 파일 접촉 없음.**
   - **⑤ [spell 세션 전달 메모] 문장 끝이 기호일 때 문체 수 세기가 빈다**: 12/15 문체개입 의심 '생각한다❗️❗️❗️❗️ → 생각합니다.'(4bec0212 반, 12/14 글, 199자)에서 `lib/koreanRules.js` `countSentenceStyles`가 존댓말 0·반말 0으로 셌다. 문장 끝이 ❗️·이모지 같은 기호로 이어지면 끝맺음을 못 찾는 것으로 보인다. 그러면 다수결 차단과 styleUnify 표식이 둘 다 비어 반말 글의 존댓말 교정이 그대로 통과한다. 함께 본 사례: '보있다 → 보았습니다'(b0c78938 반, 존댓말 2·반말 2 반반 글, 오타 교정과 문체 변경이 한 교정에 섞임). main은 읽기만 했다(spell 전담 파일).
 - **★완료 트랙 step696~698 (2026-12-08, spell 청유형·문장 조각 판정 / main 대기 글 채점 / styleUnify 정합)** — 전부 push 완료. 12/8 사고와 693~696 상세는 §13 [★12/8 구글 78분 장애·15편 방치 + step693] 블록.
   - `fa45871` step696(spell): **존댓말 청유형 '-ㅂ시다/-십시오'를 존댓말로 분류**(청유→명령 오교정 차단). `lib/koreanRules.js` `isPoliteEnding`.
@@ -54,7 +93,7 @@
     - SQL `migrations/step701-grade-sweeps.sql`: **적용 완료**(12/15 조회에서 표가 읽힘. 줄은 0. 12/8 18시 이후 받아 둔 글이 0편이라 회차가 할 일이 없었다).
     - **push 뒤 실측할 가정**: 깨운 쪽이 10초 뒤 연결을 놓아도 `/api/grade-sweep`이 끝까지 도는가. 확인법은 `grade_sweeps`의 `finished_at`·`graded`가 채워지는지(회차가 10초보다 오래 걸린 줄에서). 안 채워지면 Vercel 요청 취소가 켜져 있다는 뜻이므로 `SWEEP_KICK_WAIT_MS`를 회차 길이만큼 늘리는 안으로 바꾼다.
     - 미접촉: `pages/api/ai.js`, `lib/prompts.server.js`, `lib/koreanRules.js`, `lib/gradeRow.js`, 학생·교사 화면. `grade-backfill.js`는 1줄만.
-  - **다음은 702.** → 12/15: 702는 위 블록. **다음은 703.**
+  - **다음은 702.** → 12/15: 702는 위 블록. 703은 문서 커밋([★제출 구조 계획] 블록 추가). **다음은 704.**
   - **게이트 현황(12/8, 28종 전체 PASS)**: gate-korean-rules **237** / gate-prompts **215** / gate-style-unify **22** / gate-grade-internal 38 / gate-ops-report 213 / gate-pending-batch 49 / gate-change-facts 20. build 통과.
 - **★완료 트랙 step673~675 (2026-11-11, 관리자 시험 학생 / 시험 반 보조 / 채점 보류 전 학급 적용)** — 전부 push 완료. 판독·조사·실검증 기록은 §13 [★11/11 판독·시험 학생·671 실검증·전 학급 적용] 블록.
   - `3f12088` step673: **관리자 "🧪 시험 학생으로 열기".** 원칙은 "관리자 권한을 학생 쓰기 경로에 풀지 않고 진짜 학생 세션으로 바꿔 탄다". `lib/testStudent.js`(순수: 시험 반 6975 `TEST_CLASS_ID`, 시험 학생 아이디 `sihum6975a`·`sihum6975b`, `isTestStudentProfile`, `testStudentRefusal`, `isTestTab`) + `pages/api/admin-test-student.js`(입력은 accessToken·slot뿐, 학생 id를 받지 않음 → 프로필·인증 계정 대조 → `test_student_opens` 기록(실패하면 발급 거부) → 일회용 로그인 링크 → 링크 계정 재대조) + `pages/test-student.js`(착지, 토큰 로그인 뒤 /student) + `lib/supabase.js`(착지 주소로 들어온 탭만 sessionStorage·별도 저장 이름. 다른 탭은 종전과 같음) + `components/AdminTestStudentButton.js`(관리자 머리줄). SQL `migrations/step673-test-student-opens.sql` **적용 완료**, 계정 2개는 `node scripts/make-test-students.mjs --apply`로 **생성 완료**(닉네임 "시험 학생 1"·"시험 학생 2", 번호 98·99, 실명 없음). 게이트 `gate-test-student`.
@@ -1070,7 +1109,7 @@ notifications CHECK 'message' / profiles.last_seen_at / submissions.teacher_scor
 - ❌ 맞춤법 누락 자동수집 → 폐기(규칙 보강으로 대체).
 
 ## 워킹트리 상태 (2026-12-15 갱신)
-- 12/15: 세션 시작 때 로컬과 origin/main 모두 `57ed6d3`(step701). **693~701은 전부 push돼 있다**(아래 12/8 줄의 "15시 이후 push"와 §1의 "로컬 커밋" 표기는 지난 상태). step702(§1 최상단) 로컬 커밋, push는 사용자가 15시 이후 말할 때. 게이트 30종, build 통과. 적용 대기 SQL 없음(step701 `grade_sweeps` 적용 확인).
+- 12/15: 세션 시작 때 로컬과 origin/main 모두 `57ed6d3`(step701). **693~701은 전부 push돼 있다**(아래 12/8 줄의 "15시 이후 push"와 §1의 "로컬 커밋" 표기는 지난 상태). step702(`daa0d03`, §1 최상단)와 step703(문서, [★제출 구조 계획] 블록)을 12/15 오후에 함께 push. 게이트 30종, build 통과. 적용 대기 SQL 없음(step701 `grade_sweeps` 적용 확인).
 - 12/8: step693(위 [★12/8] 블록) 로컬 커밋, 15시 이후 push. 그 전까지 로컬과 origin/main은 `ea0f998`(step692)로 같았다. **681·683~692는 전부 push돼 있다**(아래 11/19 줄의 "push 대기"는 지난 상태). 게이트 27종, build 통과. **적용 대기 SQL: ① `migrations/step693-ai-probes.sql`(다른 AI 확인 기록 표) ② `create_notification`에 'rewrite_allowed' 추가 ③ 옛 컬럼 `classes.api_key` 5곳 null.** step684 컬럼 2개는 11/19에 적용됨(사용자 확인. 12/8 조회에서 두 컬럼이 읽힘). step688 표는 11/25 적용.
 - 11/19: step681(인덱스 SQL 파일)·683(학생 홈)·684(제출 저장 구간)·685(교사 홈)·686(알림·코멘트 추천)·687(이 문서). 로컬이 origin/main(`924340e`)보다 6커밋 앞, push 대기. 게이트 25종(신설 gate-home-frame 47 / gate-save-stage 52 / gate-notify 22, gate-load-retry 60), build 통과. 적용 대기 SQL: step684(컬럼 2개), create_notification 한 줄. 상세는 §13 [★11/19 기준 이어갈 순서].
 - 11/18: step676(`e92e5f5`)·677(`59453f8`)·678(문서). 로컬이 origin/main보다 3커밋 앞(push는 15시 이후). 게이트 22종(신설 gate-load-retry 26 / gate-net-retry 30, gate-test-student 53), build 통과. 적용 대기 SQL 없음. 상세는 §13 [★11/18 기준 이어갈 순서].
