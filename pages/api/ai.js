@@ -341,7 +341,9 @@ export default async function handler(req, res) {
   // step696: 서버 내부 채점 표식 — "어느 학생의 글인지·어느 반 열쇠인지"를 서버 코드가 직접 넘긴다(pages/api/grade-pending.js).
   //   요청 객체의 속성에서만 읽는다. 요청 본문(req.body)에는 같은 이름이 있어도 보지 않으므로 브라우저 요청으로는 켤 수 없다.
   //   internalBackfill과 함께, 채점 2종에만, 학생 id와 학급 id가 둘 다 있을 때만 켜진다. 꺼져 있으면 아래는 전부 종전 그대로 지나간다.
-  const internalSubject = (req.internalBackfill === true && req.internalSubject && typeof req.internalSubject === 'object'
+  //   step707: 제출 서버 경로(pages/api/submit-essay.js)는 internalBackfill 대신 internalSubmit 표식으로 같은 길을 연다.
+  //     internalSubmit은 학생이 지금 낸 글을 같은 요청에서 채점하는 것이라, 아래의 시험 반 강제 실패(#보류시험)와 보류 사유 계산이 그대로 켜진다.
+  const internalSubject = ((req.internalBackfill === true || req.internalSubmit === true) && req.internalSubject && typeof req.internalSubject === 'object'
     && (type === 'grading' || type === 'rewriteGrading') && req.internalSubject.userId && req.internalSubject.classId)
     ? { userId: String(req.internalSubject.userId), classId: String(req.internalSubject.classId), before: req.internalSubject.before || null }
     : null

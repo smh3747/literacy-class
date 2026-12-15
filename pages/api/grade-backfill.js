@@ -71,6 +71,7 @@ export default async function handler(req, res) {
       const { count } = await admin.from('submissions')
         .select('id, profiles!submissions_user_id_fkey!inner(class_id)', { count: 'exact', head: true })
         .eq('profiles.class_id', me.class_id).gte('grade_claimed_at', since)
+        .gte('grade_tries', 1)   // step707: 나중 채점이 잡은 글만 센다(제출 요청이 지금 채점 중인 글은 시도 0)
       if (!underClassCap(count)) return res.status(200).json({ status: GRADE_PENDING, reason: 'class_cap' })
     }
     // 조건부 선점: 그 사이 다른 요청이 잡았거나 이미 채점됐으면 0행

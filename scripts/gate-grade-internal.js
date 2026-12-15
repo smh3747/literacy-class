@@ -1,6 +1,6 @@
 // step696: 서버 내부 채점(담임·관리자가 대기 글을 평소 방식으로 채점) 회귀 게이트
 //
-// ▶ pages/api/ai.js · pages/api/grade-pending.js 수정 시 커밋 전 실행:  node scripts/gate-grade-internal.js
+// ▶ pages/api/ai.js · pages/api/grade-pending.js · pages/api/submit-essay.js · lib/gradePending.server.js 수정 시 커밋 전 실행:  node scripts/gate-grade-internal.js
 //   채점 서버를 가짜 DB·가짜 구글로 실제로 돌려(scripts/gate-stubs/), 구글에 보내려던 글자를 가로채 견준다.
 //   고정하는 것:
 //     ① 같은 글을 옛 길(학생 토큰)과 새 길(서버 내부 표식)로 채점할 때 프롬프트·모델 설정·열쇠가 글자 단위로 같다(첫 글·수정본)
@@ -8,6 +8,12 @@
 //     ③ 표식 없는 옛 길의 프롬프트가 BASE 커밋의 ai.js와 같다(학생이 직접 제출하는 흐름 불변)
 //     ④ 앞 글 찾기: 새 길은 그 글보다 먼저 낸 글만 본다
 //     ⑤ 새 경로의 권한(담임·관리자), "대기 글만", 저장 필드
+//     ⑦ step707 제출 서버 경로: 프롬프트가 옛 길(학생 화면 → /api/ai)과 글자 단위로 같다, 저장 행·점수 역전 기록·멈춤 문구가 옛 길과 같다,
+//        같은 번호는 한 번만 저장, 바로 채점된 글에는 학생 알림 없음, 스위치가 꺼지면 아무것도 하지 않는다
+//     ⑦ step707 제출 서버 경로: 프롬프트가 옛 길(학생 화면 → /api/ai)과 글자 단위로 같다, 저장 행·점수 역전 기록·멈춤 문구가 옛 길과 같다,
+//        같은 번호는 한 번만 저장, 바로 채점된 글에는 학생 알림 없음, 스위치가 꺼지면 아무것도 하지 않는다
+//     ⑦ step707 제출 서버 경로: 프롬프트가 옛 길(학생 화면 → /api/ai)과 글자 단위로 같다, 저장 행·점수 역전 기록·멈춤 문구가 옛 길과 같다,
+//        같은 번호는 한 번만 저장, 바로 채점된 글에는 학생 알림 없음, 스위치가 꺼지면 아무것도 하지 않는다
 //   BASE: step696 직전 커밋. ai.js의 채점 재료를 의도적으로 바꾸는 커밋에서는 BASE를 그 직전 커밋으로 옮긴다.
 //   (lib/prompts.server.js가 바뀌어도 BASE와 지금의 ai.js가 같은 lib를 읽으므로 이 게이트는 그대로 통과한다.)
 
@@ -134,7 +140,7 @@ const ANSWER = { scores: [35, 25, 25], total: 85, overall: '글이 더 좋아졌
   reset(); const b5 = await call(ai, { method: 'POST', internalBackfill: true, internalSubject: { userId: 'stu1' }, body: rewriteBody() })
   rec('학급 id가 없으면 표식이 켜지지 않는다(401)', b5.res.code === 401 && b5.sent.length === 0)
   { const src = fs.readFileSync(path.join(root, 'pages/api/ai.js'), 'utf8')
-    rec('코드: 표식은 req의 속성에서만 읽는다(req.body·payload에서 읽는 줄이 없다)', /req\.internalBackfill === true && req\.internalSubject/.test(src) && !/body\??\.internalSubject|payload\??\.internalSubject|body\??\.internalBackfill/.test(src) && !/const \{[^}]*internalSubject[^}]*\} = req\.body/.test(src))
+    rec('코드: 표식은 req의 속성에서만 읽는다(req.body·payload에서 읽는 줄이 없다)', /\(req\.internalBackfill === true \|\| req\.internalSubmit === true\) && req\.internalSubject/.test(src) && !/body\??\.internalSubmit/.test(src) && !/body\??\.internalSubject|payload\??\.internalSubject|body\??\.internalBackfill/.test(src) && !/const \{[^}]*internalSubject[^}]*\} = req\.body/.test(src))
     rec('코드: 표식을 쓰는 곳은 서버 경로 한 곳(grade-pending)', (() => { const hits = []; const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.js$/.test(f.name) && /internalSubject/.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(root, p).replace(/\\/g, '/')) } }; ['pages', 'components', 'lib'].forEach(d => walk(path.join(root, d))); return hits.sort().join(',') === 'lib/gradePending.server.js,pages/api/ai.js' })()) }
   // step701: 채점 본체가 lib/gradePending.server.js로 옮겨졌다. 아래 소스 검사는 그 파일을 본다(버튼 경로는 권한 확인 뒤 본체만 부른다).
   { const routeSrc = fs.readFileSync(path.join(root, 'pages/api/grade-pending.js'), 'utf8')
@@ -251,6 +257,194 @@ const ANSWER = { scores: [35, 25, 25], total: 85, overall: '글이 더 좋아졌
     } finally { globalThis.fetch = realFetch; delete process.env.CRON_SECRET; delete process.env.VERCEL_PROJECT_PRODUCTION_URL }
     { const k = fs.readFileSync(path.join(root, 'lib/gradeSweepKick.server.js'), 'utf8')
       rec('깨우기 코드: 요청의 Host 값을 쓰지 않는다', !/req\b|headers\.host|x-forwarded/.test(k.replace(/^\/\/.*$/gm, ''))) }
+  }
+
+  // ── ⑦ step707: 제출 서버 경로(글을 먼저 저장하고 같은 요청에서 채점) ──
+  {
+    mute(true)
+    const submit = (await imp(path.join(root, 'pages/api/submit-essay.js'))).default
+    const sweep = await imp(path.join(root, 'lib/gradeSweep.server.js'))
+    const gradeRow = await imp(path.join(root, 'lib/gradeRow.js'))
+    const guard = await imp(path.join(root, 'lib/sameEssayGuard.js'))
+    const { createClient } = await imp(path.join(__dirname, 'gate-stubs', 'supabase.mjs'))
+    mute(false)
+    const admin = createClient()
+    const TU1 = 'aaaaaaaa-0000-4000-8000-000000000001', TU2 = 'aaaaaaaa-0000-4000-8000-000000000002'
+    const TEST_CLASS = 'f0b64c29-1ec2-45a0-aa20-887b74c991b3'
+    const KEY = (n) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, '0')}`
+    const tick = () => new Promise(r => setTimeout(r, 20))
+    // 학생 stu1(C1 반): 주제 TU1에 1회차 글(S1, 70점)이 있고, 주제 TU2에는 아직 글이 없다. 대기 글은 없다.
+    const resetS = (mode = 'all') => {
+      reset()
+      const g = globalThis.__gate
+      g.db.topics = [
+        { id: TU1, title: '주말에 한 일', description: '주말에 한 일을 써 보세요.', rubrics: RUBRICS, max_rewrites: 3, class_id: null, teacher_id: 'tea1' },
+        { id: TU2, title: '기억에 남는 일', description: '기억에 남는 일을 써 보세요.', rubrics: RUBRICS, max_rewrites: 3, class_id: null, teacher_id: 'tea1' },
+      ]
+      g.db.submissions = g.db.submissions.filter(s => s.id === 'S1').map(s => ({ ...s, topic_id: TU1, is_final: false, extra_rewrite_allowed: false }))
+      g.db.profiles.push({ id: 'stuT', role: 'student', class_id: TEST_CLASS, number: 1 })
+      g.db.classes.push({ id: TEST_CLASS, teacher_id: 'tea1', grade: 5, api_key: null })
+      g.db.class_secrets.push({ class_id: TEST_CLASS, api_key: 'KEY-T' })
+      g.tokens['tok-stuT'] = 'stuT'
+      if (mode == null) delete process.env.NEXT_PUBLIC_SUBMIT_SERVER; else process.env.NEXT_PUBLIC_SUBMIT_SERVER = mode
+    }
+    const post = (token, body) => ({ method: 'POST', body: { accessToken: token, ...body } })
+    const rwReq = (extra = {}) => post('tok-stu1', { topicId: TU1, phase: 'rewrite', essay: ESSAY2, pasteDetected: false, pasteCount: 0, submitKey: KEY(1), ...extra })
+    const fiReq = (extra = {}) => post('tok-stu1', { topicId: TU2, phase: 'first', essay: FIRST, pasteDetected: false, pasteCount: 0, submitKey: KEY(2), ...extra })
+    const oldBody = (topicId) => topicId === TU1
+      ? { type: 'rewriteGrading', accessToken: 'tok-stu1', payload: { topic: { title: '주말에 한 일', description: '주말에 한 일을 써 보세요.' }, rewriteEssay: ESSAY2, rubrics: RUBRICS, topicId: TU1 } }
+      : { type: 'grading', accessToken: 'tok-stu1', payload: { topic: { title: '기억에 남는 일', description: '기억에 남는 일을 써 보세요.' }, essay: FIRST, rubrics: RUBRICS } }
+    const subsOf = (db, topicId) => db.submissions.filter(s => s.user_id === 'stu1' && s.topic_id === topicId)
+
+    // 프롬프트: 옛 길(학생 화면 → /api/ai) = 새 길(/api/submit-essay)
+    resetS(); const oRw = await call(ai, { method: 'POST', body: oldBody(TU1) })
+    resetS(); const nRw = await call(submit, rwReq())
+    rec('제출 경로(수정본): 구글에 보낸 프롬프트·모델 설정·열쇠가 옛 길과 글자 단위로 같다', nRw.res.code === 200 && nRw.sent.length === 1 && sig(nRw.sent) === sig(oRw.sent) && sig(nRw.sent) === sig(oldRw.sent), `code=${nRw.res.code} n=${nRw.sent.length} body=${JSON.stringify(nRw.res.body).slice(0, 200)}`)
+    rec('제출 경로(수정본): 조언 이행 재료(앞 글 본문)가 프롬프트에 들어 있다', nRw.sent[0] && nRw.sent[0].prompt.includes(ESSAY1) && nRw.sent[0].prompt.includes(ESSAY2))
+    resetS(); const oFi = await call(ai, { method: 'POST', body: oldBody(TU2) })
+    resetS(); const nFi = await call(submit, fiReq())
+    rec('제출 경로(첫 글): 맞춤법 전용 검사와 채점 2번 모두 옛 길과 글자 단위로 같다', nFi.res.code === 200 && nFi.sent.length === 2 && sig(nFi.sent) === sig(oFi.sent) && sig(nFi.sent) === sig(oldFi.sent), `code=${nFi.res.code} n=${nFi.sent.length} body=${JSON.stringify(nFi.res.body).slice(0, 200)}`)
+
+    // 저장된 행: 옛 길에서 학생 화면이 넣던 행과 같은 값
+    const GRADED = ['scores', 'rubric_reasons', 'total_score', 'max_score', 'feedback_overall', 'feedback_good', 'feedback_improve', 'improve_examples', 'corrections', 'graded_with_model', 'is_fallback_graded']
+    const pick = (o, keys) => JSON.stringify(keys.map(k => [k, o[k] === undefined ? null : o[k]]))
+    { const r = JSON.parse(JSON.stringify(oRw.res.body.result)); gradeRow.normalizeGradingResult(r, { rubrics: RUBRICS, essay: ESSAY2, isRewrite: true })
+      const oldRow = { ...gradeRow.gradedRowFields(r, 100), paste_detected: false, paste_count: 0, is_final: true, extra_rewrite_allowed: false, attempt: 2, essay_text: ESSAY2, topic_title: '주말에 한 일', topic_description: '주말에 한 일을 써 보세요.' }
+      const row = subsOf(nRw.db, TU1).find(s => s.attempt === 2) || {}
+      const keys = [...GRADED, 'paste_detected', 'paste_count', 'is_final', 'extra_rewrite_allowed', 'attempt', 'essay_text', 'topic_title', 'topic_description']
+      rec('제출 경로(수정본): 저장된 행의 칸과 값이 옛 길의 행과 같다(점수·피드백·교정·최종 표시)', pick(row, keys) === pick(oldRow, keys), `${pick(row, keys).slice(0, 160)}`)
+      rec('제출 경로(수정본): 회차는 앞 회차 + 1, 끝남 표식, 선점 풀림, 시도 번호가 남는다', row.attempt === 2 && row.grade_status === 'done' && row.grade_claimed_at === null && row.grade_tries === 0 && row.submit_key === KEY(1) && row.total_score === 85)
+      rec('제출 경로(수정본): 이전 글 최종 처리(종전 화면이 저장 뒤에 하던 일)', nRw.db.submissions.find(s => s.id === 'S1').is_final === true && nRw.db.submissions.find(s => s.id === 'S1').rewrite_requested_at === null)
+      rec('제출 경로(수정본): 맞춤법 검사 상태 칸은 쓰지 않는다(수정본은 전용 검사가 없다)', row.strict_status === undefined) }
+    { const r = JSON.parse(JSON.stringify(oFi.res.body.result)); gradeRow.normalizeGradingResult(r, { rubrics: RUBRICS, essay: FIRST, isRewrite: false })
+      const oldRow = { ...gradeRow.gradedRowFields(r, 100), paste_detected: false, paste_count: 0, is_final: false, attempt: 1, essay_text: FIRST, strict_status: r.__strictStatus }
+      const row = subsOf(nFi.db, TU2)[0] || {}
+      const keys = [...GRADED, 'paste_detected', 'paste_count', 'is_final', 'attempt', 'essay_text', 'strict_status']
+      rec('제출 경로(첫 글): 저장된 행이 옛 길의 행과 같다(맞춤법 검사 상태 포함)', pick(row, keys) === pick(oldRow, keys) && row.strict_status === 'done' && !!row.strict_at && row.extra_rewrite_allowed === undefined, pick(row, keys).slice(0, 160)) }
+    rec('제출 경로: 응답은 저장된 행과 채점 결과, 경로 값. 모델 이름은 결과에 싣지 않는다', nRw.res.body.status === 'done' && nRw.res.body.sub.total_score === 85 && nRw.res.body.result.total === 85 && nRw.res.body.result.__usedModel === undefined && nRw.res.body.path === 'inline' && subsOf(nRw.db, TU1).find(s => s.attempt === 2).grading_path === 'inline' && typeof nRw.res.body.client.precheckMs === 'number')
+    rec('제출 경로: 바로 채점된 글에는 "기다리던 점수" 알림을 보내지 않는다', nRw.db.notifications.length === 0 && nFi.db.notifications.length === 0)
+    rec('제출 경로: 시도 기록 start 1줄(학생·반·주제·단계·회차)', nRw.db.grading_attempts.length === 1 && nRw.db.grading_attempts[0].user_id === 'stu1' && nRw.db.grading_attempts[0].class_id === 'C1' && nRw.db.grading_attempts[0].phase === 'rewrite' && nRw.db.grading_attempts[0].attempt === 2 && nRw.db.grading_attempts[0].tries === 1 && !('essay_text' in nRw.db.grading_attempts[0]) && nFi.db.grading_attempts[0].phase === 'first' && nFi.db.grading_attempts[0].attempt === 1)
+    rec('제출 경로: 실패 뒤 다시 낸 글은 경로 값이 error_then_retry(옛 길과 같은 판정)', await (async () => { resetS(); const r = await call(submit, rwReq({ failedBefore: true })); return r.res.body.path === 'error_then_retry' })())
+
+    // 점수 역전 기록: 옛 길과 같은 줄
+    { const low = { ...ANSWER, scores: [20, 15, 15], total: 50, score_drop_reason: '내용이 줄었어요.' }
+      resetS(); globalThis.__gate.answer = JSON.parse(JSON.stringify(low)); const o = await call(ai, { method: 'POST', body: oldBody(TU1) }); await tick(); const oAlerts = JSON.stringify(globalThis.__gate.db.correction_alerts.map(a => { const c = { ...a }; delete c.created_at; delete c.submission_created_at; return c }))
+      resetS(); globalThis.__gate.answer = JSON.parse(JSON.stringify(low)); const n = await call(submit, rwReq()); await tick(); const nAlerts = JSON.stringify(globalThis.__gate.db.correction_alerts.map(a => { const c = { ...a }; delete c.created_at; delete c.submission_created_at; return c }))
+      rec('제출 경로: 점수가 내려가면 점수 역전 기록이 옛 길과 같은 내용으로 1줄 남는다', o.res.code === 200 && n.res.body.status === 'done' && globalThis.__gate.db.correction_alerts.length === 1 && oAlerts === nAlerts && oAlerts.includes('S1'), `${oAlerts}
+${nAlerts}`) }
+
+    // 같은 번호는 한 번만 저장
+    resetS(); { await call(submit, rwReq()); const g = globalThis.__gate; const n0 = g.db.submissions.length, s0 = g.sent.length
+      const again = await call(submit, rwReq())
+      rec('같은 번호로 다시 보내면 저장된 글을 돌려준다(새 행 없음, 구글 호출 없음)', again.res.code === 200 && again.res.body.status === 'replay' && again.res.body.saved === 'done' && again.res.body.sub.total_score === 85 && g.db.submissions.length === n0 && g.sent.length === s0)
+      const st = await call(submit, post('tok-stu1', { action: 'status', submitKey: KEY(1) }))
+      const none = await call(submit, post('tok-stu1', { action: 'status', submitKey: KEY(99) }))
+      rec('저장 여부 묻기: 저장된 번호면 그 글, 없는 번호면 none(아무것도 쓰지 않는다)', st.res.body.status === 'replay' && st.res.body.sub.attempt === 2 && none.res.body.status === 'none' && g.db.submissions.length === n0 && g.sent.length === s0)
+      const other = await call(submit, post('tok-stu2', { action: 'status', submitKey: KEY(1) }))
+      rec('남의 번호로는 글을 받지 못한다(409)', other.res.code === 409 && other.res.body.sub === undefined) }
+    resetS(); { const g = globalThis.__gate
+      g.db.submissions.push({ id: 'LIVE', user_id: 'stu1', topic_id: TU2, attempt: 1, essay_text: FIRST, total_score: null, grade_status: 'pending', grade_reason: null, grade_tries: 0, grade_claimed_at: new Date().toISOString(), submit_key: KEY(2), deleted_at: null })
+      const r = await call(submit, fiReq())
+      rec('앞 요청이 아직 채점 중일 때 같은 번호로 다시 누르면 "저장됨, 점수 대기"를 돌려준다', r.res.body.status === 'replay' && r.res.body.saved === 'pending' && g.sent.length === 0 && subsOf(g.db, TU2).length === 1) }
+
+    // 저장하지 않고 멈추는 경우(옛 길과 같은 문구)
+    const noWrite = (r) => r.sent.length === 0 && !r.writes.some(w => w.table === 'submissions' || w.table === 'grading_attempts')
+    resetS(); { const r = await call(submit, post('tok-stu1', { topicId: TU1, phase: 'first', essay: '새로 쓴 첫 글이에요. 길게 써 봤어요.', submitKey: KEY(3) }))
+      rec('첫 글: 이미 낸 글이 있으면 멈춘다(구글 호출·저장·시도 기록 없음)', r.res.body.status === 'stop' && r.res.body.stop === 'exists' && r.res.body.message === '이 주제에는 이미 제출한 글이 있어요. 화면을 새로 불러올게요.' && noWrite(r)) }
+    resetS(); { const r = await call(submit, rwReq({ essay: ESSAY1.replace(/ /g, '  ') + '\n' }))
+      rec('수정본: 가장 최근 회차와 글자가 같으면 "이미 제출됐어요"로 멈춘다(704)', r.res.body.stop === 'same_already' && r.res.body.message === guard.SAME_ESSAY_ALREADY_TEXT && noWrite(r)) }
+    resetS(); { const g = globalThis.__gate; g.db.submissions.push(scored({ id: 'S2x', user_id: 'stu1', topic_id: TU1, attempt: 2, essay_text: ESSAY3, created_at: '2026-12-08T03:10:00.000Z' }))
+      const r = await call(submit, rwReq({ essay: ESSAY1 }))
+      rec('수정본: 한 회차 건너 앞 글과 같으면 "똑같아요"로 막는다(704)', r.res.body.stop === 'same_block' && r.res.body.message === guard.SAME_ESSAY_BLOCK_TEXT && noWrite(r)) }
+    resetS(); { globalThis.__gate.db.topics[0].max_rewrites = 0; const r = await call(submit, rwReq())
+      rec('수정본: 수정이 허용되지 않는 주제', r.res.body.stop === 'no_rewrite' && r.res.body.message === '이 주제는 수정이 허용되지 않아요.' && noWrite(r)) }
+    resetS(); { const g = globalThis.__gate; g.db.submissions[0].attempt = 4; const r = await call(submit, rwReq())
+      rec('수정본: 수정 횟수를 다 쓰면 멈춘다(문구에 횟수)', r.res.body.stop === 'limit' && r.res.body.message === '수정 횟수를 모두 사용했어요 (3회).\n더 고치고 싶으면 선생님께 수정 기회를 요청할 수 있어요!' && noWrite(r))
+      g.db.submissions[0].extra_rewrite_allowed = true; const r2 = await call(submit, rwReq({ submitKey: KEY(4) }))
+      rec('수정본: 담임이 기회를 더 주면 다음 회차로 저장되고, 그 허가는 쓰고 나면 풀린다', r2.res.body.status === 'done' && r2.res.body.sub.attempt === 5 && g.db.submissions[0].extra_rewrite_allowed === false) }
+
+    // 보류: 시험 반의 #보류시험(구글을 부르지 않고 503 흉내)
+    resetS(); { const g = globalThis.__gate
+      const r = await call(submit, post('tok-stuT', { topicId: TU2, phase: 'first', essay: FIRST + ' #보류시험', submitKey: KEY(5) }))
+      const row = g.db.submissions.find(s => s.user_id === 'stuT') || {}
+      rec('보류: 시험 반 #보류시험은 새 길에서도 걸린다(글은 저장, 점수는 나중, 구글 호출 없음)', r.res.code === 200 && r.res.body.status === 'pending' && r.res.body.deferReason === 'busy503' && g.sent.length === 0 && row.grade_status === 'pending' && row.total_score === null, JSON.stringify(r.res.body).slice(0, 200))
+      rec('보류: 사유가 적히고 선점이 풀려 종전 보류 글과 같아진다', row.grade_reason === 'busy503' && row.grade_claimed_at === null && row.grade_tries === 0 && row.grading_path === 'deferred' && row.submit_key === KEY(5))
+      rec('보류: 이때는 학생 알림이 없다', g.db.notifications.length === 0)
+      mute(true); const sw = await sweep.runGradeSweep(admin, { trigger: 'version', nowMs: Date.now() + 1000 }); mute(false)
+      rec('보류: 나중에 자동 채점이 채우면 그때 학생 알림 1건("기다리던 점수가 나왔어요")', sw.ok === true && sw.gradedTest === 1 && g.db.submissions.find(s => s.user_id === 'stuT').grade_status === 'done' && g.db.notifications.length === 1 && g.db.notifications[0].title === '✅ 기다리던 점수가 나왔어요' && g.db.notifications[0].recipient_id === 'stuT', JSON.stringify(sw)) }
+    resetS(); { const r = await call(submit, fiReq({ essay: FIRST + ' #보류시험' }))
+      rec('보류: 실제 학급 학생이 #보류시험을 써도 아무 효과가 없다(정상 채점)', r.res.body.status === 'done' && r.sent.length === 2) }
+
+    // 안전 필터
+    resetS(); { const g = globalThis.__gate; g.db.profiles.find(p => p.id === 'stu1').number = 7; g.block = 'PROHIBITED_CONTENT'
+      const r = await call(submit, rwReq()); const row = subsOf(g.db, TU1).find(s => s.attempt === 2) || {}
+      rec('안전 필터: 점수 없이 저장하고(대기 글이 아니다) 이전 글을 최종 처리한다', r.res.code === 200 && r.res.body.status === 'blocked' && row.graded_with_model === 'safety_blocked' && row.total_score === null && row.grade_status === null && row.grade_claimed_at === null && g.db.submissions.find(s => s.id === 'S1').is_final === true, JSON.stringify(r.res.body).slice(0, 200))
+      rec('안전 필터: 담임 알림 1건(번호만, 실명·본문 없음), 학생 알림 없음', g.db.notifications.length === 1 && g.db.notifications[0].recipient_id === 'tea1' && g.db.notifications[0].title === '🟣 7번 학생 글이 AI 안전 필터에 걸려 점수 없이 저장됐어요' && g.db.notifications[0].link === `/teacher/submissions?topic=${TU1}&student=stu1` && !JSON.stringify(g.db.notifications).includes(ESSAY2.slice(0, 10))) }
+
+    // 그 밖의 실패: 방금 넣은 글을 빼고 종전과 같은 오류
+    resetS(); { const g = globalThis.__gate; g.fail = '[GoogleGenerativeAI Error]: [400 Bad Request] API key not valid. Please pass a valid API key.'; g.failStatus = 400
+      const o = await call(ai, { method: 'POST', body: oldBody(TU1) })
+      resetS(); const g2 = globalThis.__gate; g2.fail = g.fail; g2.failStatus = 400
+      const r = await call(submit, rwReq())
+      rec('열쇠 오류: 옛 길과 같은 상태 코드·같은 오류 문구를 돌려준다', r.res.code === o.res.code && r.res.code !== 200 && r.res.body.error === o.res.body.error && r.res.body.defer === undefined, `old ${o.res.code} ${JSON.stringify(o.res.body).slice(0, 80)} / new ${r.res.code} ${JSON.stringify(r.res.body).slice(0, 80)}`)
+      rec('열쇠 오류: 방금 넣은 글은 남지 않고, 이전 글의 최종 표시·추가 기회도 건드리지 않는다', subsOf(g2.db, TU1).length === 1 && g2.db.submissions[0].is_final === false && g2.writes.some(w => w.table === 'submissions' && w.op === 'delete' && w.n === 1))
+      delete g2.fail; delete g2.failStatus; g2.sent.length = 0
+      const r2 = await call(submit, rwReq())
+      rec('열쇠 오류 뒤 같은 글·같은 번호로 다시 내면 정상 저장된다(시도 기록은 이어 붙는다)', r2.res.body.status === 'done' && subsOf(g2.db, TU1).length === 2 && g2.db.grading_attempts.length === 1 && g2.db.grading_attempts[0].tries === 2) }
+
+    // 스위치·권한
+    resetS(null); { const r = await call(submit, rwReq())
+      rec('스위치: 값이 없으면(기본 off) 403, 아무것도 쓰지 않고 구글도 부르지 않는다', r.res.code === 403 && r.res.body.code === 'SUBMIT_SERVER_OFF' && r.sent.length === 0 && r.writes.length === 0) }
+    resetS('off'); { const r = await call(submit, post('tok-stuT', { topicId: TU2, phase: 'first', essay: FIRST, submitKey: KEY(6) }))
+      rec('스위치: off면 시험 반도 403', r.res.code === 403 && r.writes.length === 0) }
+    resetS('test'); { const a = await call(submit, rwReq()); const b = await call(submit, post('tok-stuT', { topicId: TU2, phase: 'first', essay: FIRST, submitKey: KEY(6) }))
+      rec('스위치: test면 시험 반만 통과하고 다른 반은 403', a.res.code === 403 && b.res.code === 200 && b.res.body.status === 'done' && b.sent.every(s => s.apiKey === 'KEY-T')) }
+    resetS(); { const a = await call(submit, { method: 'POST', body: { topicId: TU1, phase: 'rewrite', essay: ESSAY2, submitKey: KEY(1) } })
+      const b = await call(submit, post('tok-tea1', { topicId: TU1, phase: 'rewrite', essay: ESSAY2, submitKey: KEY(1) }))
+      const c = await call(submit, post('tok-stu2', { topicId: TU1, phase: 'first', essay: ESSAY2, submitKey: KEY(7) }))
+      const d = await call(submit, post('tok-stu1', { topicId: TU1, phase: 'rewrite', essay: ESSAY2, submitKey: '번호 아님' }))
+      const e = await call(submit, { method: 'GET', body: {} })
+      rec('권한: 토큰 없음 401, 교사 403, 다른 반 주제 403, 번호 모양이 아니면 400, GET 405. 모두 쓰기·구글 호출 없음', a.res.code === 401 && b.res.code === 403 && c.res.code === 403 && d.res.code === 400 && e.res.code === 405 && globalThis.__gate.sent.length === 0 && globalThis.__gate.writes.length === 0, [a, b, c, d, e].map(x => x.res.code).join(',')) }
+    resetS(); { const r = await call(submit, rwReq({ userId: 'stu2', classId: 'C2', attempt: 9, internalSubmit: true, internalSubject: { userId: 'stu2', classId: 'C2' } }))
+      rec('본문에 다른 학생·회차·서버 표식을 넣어도 토큰 주인의 글로, 서버가 센 회차로 저장한다', r.res.body.status === 'done' && r.res.body.sub.user_id === 'stu1' && r.res.body.sub.attempt === 2 && r.sent[0].apiKey === 'KEY-C1') }
+    reset(); { const fake2 = { internalSubmit: true, internalSubject: { userId: 'stu1', classId: 'C1', before: '2026-12-08T03:10:00.000Z' } }
+      const b1 = await call(ai, { method: 'POST', body: rewriteBody(fake2) })
+      const b2 = await call(ai, { method: 'POST', internalSubmit: true, internalSubject: fake2.internalSubject, body: { type: 'regrade', payload: { topic: { title: 'x' }, essay: ESSAY1, rubrics: RUBRICS } } })
+      rec('채점 서버: 본문으로는 제출 표식을 켤 수 없고(401), 채점 2종이 아니면 켜지지 않는다(401)', b1.res.code === 401 && b2.res.code === 401 && globalThis.__gate.sent.length === 0) }
+
+    // 나중 채점과의 조율
+    resetS(); { const g = globalThis.__gate; const nowIso = new Date().toISOString()
+      for (let i = 0; i < 6; i++) g.db.submissions.push({ id: `LIVE${i}`, user_id: 'stu1', topic_id: TU2, attempt: 1, essay_text: FIRST, total_score: null, grade_status: 'pending', grade_reason: null, grade_tries: 0, grade_claimed_at: nowIso, submit_key: KEY(20 + i), deleted_at: null, created_at: nowIso })
+      g.db.submissions.push(waiting({ id: 'W1', user_id: 'stu1', topic_id: TU1, topic_title: '주말에 한 일', topic_description: '주말에 한 일을 써 보세요.', attempt: 2, essay_text: ESSAY2, created_at: '2026-12-08T03:10:00.000Z' }))
+      const r = await call(route, postRoute('tok-adm', 'W1'))
+      rec('학급 상한: 제출 요청이 채점 중인 글(시도 0)은 세지 않는다. 채점 중인 글이 6편이어도 대기 글 채점은 된다', r.res.body.status === 'done' && r.res.body.reason === undefined, JSON.stringify(r.res.body))
+      const live = await call(route, postRoute('tok-adm', 'LIVE0'))
+      rec('버튼: 지금 채점 중인 글(90초 안)은 건드리지 않는다', live.res.body.reason === 'claimed') }
+    resetS(); { const g = globalThis.__gate; const NOW2 = Date.now()
+      g.db.submissions.push({ id: 'LIVE', user_id: 'stu1', topic_id: TU2, topic_title: '기억에 남는 일', topic_description: '기억에 남는 일을 써 보세요.', attempt: 1, essay_text: FIRST, total_score: null, grade_status: 'pending', grade_reason: null, grade_tries: 0, grade_claimed_at: new Date(NOW2).toISOString(), submit_key: KEY(30), deleted_at: null, created_at: new Date(NOW2).toISOString() })
+      mute(true); const a = await sweep.runGradeSweep(admin, { trigger: 'version', nowMs: NOW2 + 30000 }); mute(false)
+      rec('자동 채점: 지금 채점 중인 글만 있으면 회차를 열지 않는다(기록도 없음)', a.skipped === 'empty' && g.sent.length === 0 && !(g.db.grade_sweeps || []).length, JSON.stringify(a))
+      g.db.submissions.find(s => s.id === 'LIVE').grade_claimed_at = new Date(Date.now() - 91000).toISOString()
+      mute(true); const b = await sweep.runGradeSweep(admin, { trigger: 'version', nowMs: Date.now() }); mute(false)
+      rec('자동 채점: 요청이 죽어 90초가 지나면 그 글을 마저 채점하고 학생에게 알린다', b.ok === true && b.graded === 1 && g.db.submissions.find(s => s.id === 'LIVE').grade_status === 'done' && g.db.notifications.length === 1 && sig(g.sent) === sig(oFi.sent), JSON.stringify(b)) }
+
+    // 코드
+    { const src = fs.readFileSync(path.join(root, 'pages/api/submit-essay.js'), 'utf8').replace(/\r\n/g, '\n')
+      const lib = fs.readFileSync(path.join(root, 'lib/gradePending.server.js'), 'utf8').replace(/\r\n/g, '\n')
+      const code = src.replace(/^\s*\/\/.*$/gm, '')
+      rec('코드(제출 경로): 프롬프트 파일·맞춤법 규칙 파일을 직접 부르지 않는다(채점은 본체가 ai.js로)', !/prompts\.server|koreanRules|callGemini|aiHandler/.test(code) && code.includes('gradeClaimedRow(admin, row, classId, {'))
+      rec('코드(제출 경로): 학생 알림을 넣는 줄이 없다(담임에게 가는 안전 필터 알림 1곳뿐)', !code.includes('기다리던 점수') && (code.match(/from\('notifications'\)\.insert\(/g) || []).length === 1 && code.includes('recipient_id: args.p_recipient'))
+      rec('코드(제출 경로): 글을 지우는 곳은 방금 넣은 점수 없는 글만(번호·대기·점수 없음 조건)', (code.match(/\.delete\(\)/g) || []).length === 2 && (code.match(/\.delete\(\)\.eq\('id', row\.id\)\.eq\('submit_key', submitKey\)\.in\('grade_status', WAITING\)\.is\('total_score', null\)/g) || []).length === 2)
+      rec('코드(제출 경로): 학생·회차·학급은 본문이 아니라 토큰과 DB에서 정한다', /const userId = userData\.user\.id/.test(code) && /const classId = me\.class_id/.test(code) && /const attempt = pre\.attempt/.test(code) && !/req\.body\??\.(userId|classId|attempt)/.test(code))
+      rec('코드(제출 경로): 최대 실행 시간은 채점 서버와 같다(300초)', /maxDuration: 300/.test(src))
+      rec('코드(본체): 학생 알림은 대기 글 채점(버튼·자동) 쪽에만 있다', lib.indexOf("title: '✅ 기다리던 점수가 나왔어요'") > 0 && lib.indexOf("title: '✅ 기다리던 점수가 나왔어요'") < lib.indexOf('export async function gradeClaimedRow') && !lib.slice(lib.indexOf('export async function gradeClaimedRow')).includes('notifications'))
+      rec('코드(본체): 제출 요청은 internalSubmit, 나중 채점은 internalBackfill', lib.includes('...(submit ? { internalSubmit: true } : { internalBackfill: true }),'))
+      rec('코드: 학급 상한은 나중 채점이 잡은 글만 센다(2곳)', lib.includes(".gte('grade_tries', 1)") && fs.readFileSync(path.join(root, 'pages/api/grade-backfill.js'), 'utf8').includes(".gte('grade_tries', 1)"))
+      const sql = fs.readFileSync(path.join(root, 'migrations/step707-submit-key.sql'), 'utf8')
+      rec('SQL: 칸 1개와 유일 인덱스, 다시 실행해도 안전', sql.includes('alter table submissions add column if not exists submit_key uuid;') && sql.includes('create unique index if not exists submissions_submit_key_uniq on submissions (submit_key) where submit_key is not null;'))
+      const home = fs.readFileSync(path.join(root, 'pages/student/index.js'), 'utf8')
+      rec('2단계: 학생 화면은 아직 이 경로를 부르지 않는다', !/submit-essay/.test(home)) }
+    delete process.env.NEXT_PUBLIC_SUBMIT_SERVER
   }
 
   try { fs.rmSync(tmpDir, { recursive: true, force: true }) } catch (_) {}

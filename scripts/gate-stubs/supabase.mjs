@@ -32,10 +32,20 @@ class Q {
       if (g.noSweepTable) return { data: null, error: { code: '42P01', message: 'relation "grade_sweeps" does not exist' } }
       if (this.rows().some(r => r.minute === this.vals.minute)) return { data: null, error: { code: '23505', message: 'duplicate key' } }
     }
-    if (this.op === 'insert') { const list = Array.isArray(this.vals) ? this.vals : [this.vals]; this.rows().push(...list); g.writes.push({ table: this.t, op: 'insert', rows: list }); return { data: this.returning ? list : null, error: null } }
+    if (this.op === 'insert') {
+      const list = Array.isArray(this.vals) ? this.vals : [this.vals]
+      // step707: 제출 행은 DB처럼 id·저장 시각을 채우고, 같은 시도 번호(submit_key)는 한 번만 받는다
+      if (this.t === 'submissions') {
+        if (list.some(v => v.submit_key && this.rows().some(r => r.submit_key === v.submit_key))) return { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "submissions_submit_key_uniq"' } }
+        for (const v of list) { if (!v.id) v.id = `new-${++g.seq || (g.seq = 1)}`; if (!v.created_at) v.created_at = new Date(g.nowMs || Date.now()).toISOString(); if (v.deleted_at === undefined) v.deleted_at = null }
+      }
+      this.rows().push(...list); g.writes.push({ table: this.t, op: 'insert', rows: list })
+      const out = list.map(r => ({ ...r }))
+      return { data: this.returning ? (this.one ? out[0] : out) : null, error: null }
+    }
     let rows = this.rows().filter(r => this.f.every(fn => fn(r)))
     if (this.op === 'update') { rows.forEach(r => Object.assign(r, this.vals)); g.writes.push({ table: this.t, op: 'update', vals: this.vals, n: rows.length, ids: rows.map(r => r.id) }); return { data: this.returning ? rows.map(r => ({ ...r })) : null, error: null } }
-    if (this.op === 'delete') return { data: null, error: null }
+    if (this.op === 'delete') { const all = this.rows(); const ids = rows.map(r => r.id); for (const r of rows) all.splice(all.indexOf(r), 1); g.writes.push({ table: this.t, op: 'delete', n: rows.length, ids }); return { data: null, error: null } }
     if (this.ord) { const [c, asc] = this.ord; rows = [...rows].sort((a, b) => (asc ? cmp(a[c], b[c]) : cmp(b[c], a[c]))) }
     if (this.opts.head) return { data: null, count: rows.length, error: null }
     if (this.lim != null) rows = rows.slice(0, this.lim)

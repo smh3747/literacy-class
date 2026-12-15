@@ -8,7 +8,9 @@ export class GoogleGenerativeAI {
       async generateContent(prompt) {
         const g = globalThis.__gate
         g.sent.push({ apiKey, model: cfg && cfg.model, config: JSON.stringify(cfg && cfg.generationConfig), prompt: typeof prompt === 'string' ? prompt : JSON.stringify(prompt) })
-        if (g.fail) { const e = new Error(g.fail); e.status = 503; throw e }   // 구글 거절 흉내(실제 묶음처럼 status를 싣는다)
+        if (g.fail) { const e = new Error(g.fail); e.status = g.failStatus || 503; throw e }   // 구글 거절 흉내(실제 묶음처럼 status를 싣는다)
+        // step707: 안전 필터 흉내(빈 답 + 차단 사유)
+        if (g.block) return { response: { text: () => '', candidates: [], promptFeedback: { blockReason: g.block }, usageMetadata: {} } }
         const text = JSON.stringify(g.answer)
         return { response: { text: () => text, candidates: [{ finishReason: 'STOP' }], usageMetadata: {} } }
       },
