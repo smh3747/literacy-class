@@ -80,6 +80,41 @@ const DAYS = [
   eq('못 받음 5건 → 노랑', v({ open: 5, openMaxClass: 1 }), 'yellow')
   eq('못 받음 10건 → 빨강', v({ open: 10, openMaxClass: 2 }), 'red')
   eq('못 받음 한 학급 5건 → 빨강', v({ open: 5, openMaxClass: 5 }), 'red')
+  // step702: 못 받음을 (가) 저장 안 됨 · (나) 저장됨으로 가른다. 빨강은 (가)만, (나)는 노랑까지.
+  eq('기준 값(step702): 저장 안 됨은 종전 값, 저장됨은 노랑만', [O.OPS_RULES.open, O.OPS_RULES.openSaved], [{ yellow: 5, yellowClass: 3, red: 10, redClass: 5 }, { yellow: 5, yellowClass: 3 }])
+  eq('저장 안 됨 한 학급 5건 → 빨강', v({ open: 5, openMaxClass: 5, openLost: 5, openLostMaxClass: 5, openSaved: 0, openSavedMaxClass: 0 }), 'red')
+  eq('저장됨 20건(한 학급 20건)이어도 노랑까지', v({ open: 20, openMaxClass: 20, openLost: 0, openLostMaxClass: 0, openSaved: 20, openSavedMaxClass: 20 }), 'yellow')
+  eq('저장됨 4건(한 학급 2건) → 초록', v({ open: 4, openMaxClass: 2, openLost: 0, openLostMaxClass: 0, openSaved: 4, openSavedMaxClass: 2 }), 'green')
+  eq('저장됨 한 학급 3건 → 노랑', v({ open: 3, openMaxClass: 3, openLost: 0, openLostMaxClass: 0, openSaved: 3, openSavedMaxClass: 3 }), 'yellow')
+  { const i1215 = { ...base, attempts: 182, over60: 4, p95: 20380, open: 5, openMaxClass: 5, openLost: 1, openLostMaxClass: 1, openSaved: 4, openSavedMaxClass: 4, oneClassNet: true }
+    const r = O.judgeOps(i1215)
+    eq('12/15 실제(못 받음 5 = 저장 안 됨 1 + 저장됨 4, 한 반) → 노랑', r.verdict, 'yellow')
+    eq('12/15 사유: 1분 넘음·저장됨 두 줄, 한 반 인터넷은 첫 사유에만', r.reasons.map(x => [x.key, x.level, x.text]), [
+      ['over60', 'yellow', '제출 182번 중 4번은 결과를 1분 넘게 기다렸어요. 한 반 인터넷 문제로 보여요.'],
+      ['openSaved', 'yellow', '글은 저장됐지만 결과가 화면에 돌아가지 못한 경우가 4번 있었고, 한 반에서 가장 많이 4번이었어요.'],
+    ])
+    eq('저장됨만 있을 때는 그 사유에 한 반 인터넷', O.judgeOps({ ...base, open: 4, openMaxClass: 4, openLost: 0, openLostMaxClass: 0, openSaved: 4, openSavedMaxClass: 4, oneClassNet: true }).reasons.map(x => x.text), ['글은 저장됐지만 결과가 화면에 돌아가지 못한 경우가 4번 있었고, 한 반에서 가장 많이 4번이었어요. 한 반 인터넷 문제로 보여요.'])
+    eq('가르기 전 입력은 종전 판정 그대로(12/15 저장 값 5·5 → 빨강)', O.judgeFromMetrics({ stability: { attempts: 176, over60: 4, p95: 20380, open: 5, openMaxClass: 5 }, resources: {} }).verdict, 'red')
+    eq('가르기 전 사유 문장은 종전 그대로', O.judgeOps({ ...base, open: 10, openMaxClass: 2 }).reasons[0].text, '결과를 못 받은 경우가 10번 있었고, 한 반에서 가장 많이 2번이었어요.') }
+  { const subsX = [{ user_id: 'u1', topic_id: 't', attempt: 3, created_at: '2026-12-15T01:17:22Z' }, { user_id: 'u2', topic_id: 't', attempt: 1, created_at: '2026-12-15T01:00:00Z' }]
+    eq('못 받음 가르기: 같은 학생·주제·회차 글이 누른 뒤에 있으면 저장됨', O.splitOpenAttempts([
+      { user_id: 'u1', topic_id: 't', attempt: 3, started_at: '2026-12-15T01:16:53Z' },   // 저장됨
+      { user_id: 'u1', topic_id: 't', attempt: 4, started_at: '2026-12-15T01:16:53Z' },   // 다른 회차 → 저장 안 됨
+      { user_id: 'u2', topic_id: 't', attempt: 1, started_at: '2026-12-15T01:10:00Z' },   // 누르기 10분 전 글 → 저장 안 됨
+      { user_id: 'u3', started_at: '2026-12-15T01:10:00Z' },                               // 주제·회차 없음 → 저장 안 됨
+    ], subsX), ['saved', 'lost', 'lost', 'lost']) }
+  { const A = (cid, hhmm, o = {}) => ({ class_id: cid, started_at: `2026-12-15T${hhmm}:00+09:00`, finished_at: `2026-12-15T${hhmm}:30+09:00`, wait_ms: 6000, server_ms: 6000, ...o })
+    const trouble = [A('S', '10:17', { finished_at: null }), A('S', '10:15', { wait_ms: 122000 })]
+    const mine = [A('S', '10:10'), A('S', '10:12', { server_ms: 11800 })]
+    const other = [A('D', '09:55'), A('D', '10:40')]
+    eq('한 반 인터넷: 한 반에만, 그 반 서버 정상, 앞뒤 30분 다른 반 정상 → 그 반', O.oneClassNetOf(trouble, [...trouble, ...mine, ...other], []), 'S')
+    eq('한 반 인터넷: 같은 시간 다른 반이 없으면 판단 안 함', O.oneClassNetOf(trouble, [...trouble, ...mine], []), null)
+    eq('한 반 인터넷: 다른 반도 1분 넘으면 아님', O.oneClassNetOf(trouble, [...trouble, ...mine, A('D', '10:20', { wait_ms: 70000 })], []), null)
+    eq('한 반 인터넷: 다른 반도 못 받았으면 아님', O.oneClassNetOf(trouble, [...trouble, ...mine, A('D', '10:20', { finished_at: null })], []), null)
+    eq('한 반 인터넷: 그 반 서버 채점이 느리면 아님', O.oneClassNetOf(trouble, [...trouble, A('S', '10:10', { server_ms: 25000 }), ...other], []), null)
+    eq('한 반 인터넷: 두 반에서 생기면 아님', O.oneClassNetOf([...trouble, A('D', '10:16', { finished_at: null })], [...trouble, ...mine, ...other], []), null)
+    eq('한 반 인터넷: 그 사이 AI가 바빠 받아 둔 글이 있으면 아님', O.oneClassNetOf(trouble, [...trouble, ...mine, ...other], [Date.parse('2026-12-15T10:20:00+09:00')]), null)
+    eq('한 반 인터넷: 앞뒤 30분 밖의 다른 반은 보지 않는다', O.oneClassNetOf(trouble, [...trouble, ...mine, A('D', '09:30')], []), null) }
   eq('보류 4건 → 초록', v({ deferred: 4, deferredMaxClass: 4 }), 'green')
   eq('보류 5건 → 노랑', v({ deferred: 5, deferredMaxClass: 2 }), 'yellow')
   eq('보류 14건(한 학급 9건) → 노랑', v({ deferred: 14, deferredMaxClass: 9 }), 'yellow')
@@ -224,6 +259,7 @@ const DAYS = [
   eq('자동 받기·퀴즈·챗봇·예시', [m.features.autoSupplyOn, m.features.quiz, m.features.tutorUsers, m.features.tutorCount, m.features.examples], [1, null, 1, 3, 1])
   eq('시도 수(진행 중·시험 반 제외)와 대기', [m.stability.attempts, m.stability.p50, m.stability.max, m.stability.over60], [3, 5000, 70000, 1])
   eq('결과 못 받음', [m.stability.open, m.stability.openMaxClass], [1, 1])
+  eq('결과 못 받음 가르기(step702): 학생·주제가 없는 시도는 저장 안 됨, 한 반 인터넷 아님', [m.stability.openLost, m.stability.openLostMaxClass, m.stability.openSaved, m.stability.openSavedMaxClass, m.stability.oneClassNet], [1, 1, 0, 0, false])
   eq('구간 시간: 빈 값은 0으로 읽지 않는다', [m.stability.seg.precheck.n, m.stability.seg.grade.n, m.stability.seg.save.n], [1, 1, 0])
   eq('보류', [m.stability.deferred, m.stability.deferredBy, m.stability.deferredMaxClass], [1, { busy503: 1 }, 1])
   eq('지금 pending(시험 반 제외, 4시간 지나 15분 넘음)', [m.stability.pendingNow, m.stability.stalePending, m.stability.failedGrades], [1, 1, 0])
